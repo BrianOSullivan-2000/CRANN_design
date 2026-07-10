@@ -21,10 +21,7 @@ sourceDir <- function(path, trace = T, ...){
     if(trace) cat("\n")
   }
 }
-sourceDir("../../Gridding/regression")
-sourceDir("../../Gridding/interpolation")
-sourceDir("../../Gridding/visualisation")
-sourceDir("../../Gridding/utilities")
+sourceDir("utilities")
 
 library(Metrics)
 R2 <- function(pred, obs){1 - sum((obs - pred)^2) / sum((obs - mean(obs))^2)}
@@ -51,10 +48,10 @@ sql_query <- paste(
 rain_data_raw <- read_from_sol(sql_query)
 
 # Stations and grid data are csvs
-stations <- read.csv("../../Data/ireland/station_info.csv")
-grid <- read.csv("../../Data/ireland/grid_info.csv")
-island_outline <- read.csv("../../Data/ireland/irlcoast.csv")
-grid_LTA <- read.csv("../../Data/ireland/island_grid_geo_8110_ok.csv", header = T)
+stations <- read.csv("../Data/ireland/station_info.csv")
+grid <- read.csv("../Data/ireland/grid_info.csv")
+island_outline <- read.csv("../Data/ireland/irlcoast.csv")
+grid_LTA <- read.csv("../Data/ireland/island_grid_geo_8110_ok.csv", header = T)
 
 # Data cleaning
 rain_data <- rain_data_raw %>% 
@@ -69,7 +66,7 @@ rain_data <- rain_data_raw %>%
 rain_data <- rain_data[complete.cases(rain_data), ]
 
 ## Add LTAs
-LTAs <- read.csv("../../data/ireland/station_LTAs_8110.csv")
+LTAs <- read.csv("../Data/ireland/station_LTAs_8110.csv")
 rain_data <- rain_data %>%
   left_join(LTAs, by = "stno")
 

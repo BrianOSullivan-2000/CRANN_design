@@ -151,12 +151,12 @@ for(current_day in 1:30){
                    title = "Area of Applicability") +
     theme(plot.title = element_text(size = 20)) 
   
-  ggsave(paste0("../Figures/bcoonan.daily_rain_provisional_clean/XGB_rainfall_grids/DI_AOA_SHAP/",
+  ggsave(paste0("../Figures/daily_rain_provisional/DI_AOA_SHAP/",
                 "DI_XGB_January_2024_day_", current_day, ".png"),
          plot = xgb_DI_plot, bg = "white",
          width=10, height=10)
   
-  ggsave(paste0("../Figures/bcoonan.daily_rain_provisional_clean/XGB_rainfall_grids/DI_AOA_SHAP/",
+  ggsave(paste0("../Figures/daily_rain_provisionalDI_AOA_SHAP/",
                 "AOA_XGB_January_2024_day_", current_day, ".png"),
          plot = xgb_AOA_plot, bg = "white",
          width=10, height=10)

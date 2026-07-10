@@ -138,6 +138,6 @@ shap <- shap.prep(model, X_train = X_train)
 ```
 
 
-Todo tomorrow morning - use local SHAP values instead of global ones
-But what is the local SHAP value for a new grid point that was never in the data?
+Todo - use local SHAP values instead of global ones
+Will this be computationally realistic for 83+ thousand grid points?
 

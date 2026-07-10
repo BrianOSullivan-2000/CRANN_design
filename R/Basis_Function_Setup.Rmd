@@ -7,8 +7,8 @@ Some initial setup for the XGBoost method
 
 ```{r}
 
-source("make_mesh - bounds.R")
-source("add_basis_functions - bounds.R")
+source("utilities/make_mesh.R")
+source("utilities/add_basis_functions.R")
 
 ## XGBoost with spatial domain embedded with basis functions
 ## Set up a mesh of node points

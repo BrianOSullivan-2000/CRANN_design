@@ -90,8 +90,7 @@ for(current_day in unique(rain_data$day)){
                    nbreaks=10) +
     theme(plot.title = element_text(size = 20))
 
-  ggsave(paste0("../Figures/bcoonan.daily_rain_provisional_clean/XGB_rainfall_grids/",
-                "predicted_log1p/",
+  ggsave(paste0("../Figures/daily_rain_provisional/predicted_log1p/",
                 "XGB_November_2024_day_", current_day, ".png"),
          plot = xgb_prediction_plot, bg = "white",
          width=10, height=10)
