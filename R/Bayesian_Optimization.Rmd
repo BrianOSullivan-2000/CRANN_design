@@ -1,0 +1,239 @@
+---
+title: "Bayesian_Optimization"
+output: html_document
+---
+
+Trying a Bayesian Optimization for tuning parameters 
+I'm going to use the full daily rain as the validation set in the optimization
+
+```{r}
+
+full_rain_data <- read.csv("../../DeepKriging_dyn/EGU and CASI/climate_test_data/daily_rain_2024.csv")
+full_rain_data <- full_rain_data  %>%
+  # left_join(LTAs, by = "stno") %>%
+  filter(month == 11) %>% 
+  filter(!(stno %in% unique(rain_data$stno))) %>%
+  dplyr::rename(rainfall = rain)
+
+
+## Add LTA column
+cols <- paste0("rr8110m", full_rain_data$month)
+full_rain_data$LTA <- as.matrix(full_rain_data)[cbind(seq_len(nrow(full_rain_data)), 
+                                                      match(cols, names(full_rain_data)))]
+full_rain_data <- full_rain_data %>% dplyr::select(-starts_with("rr8110m"))
+
+## Set up basis functions
+xgb_df_val <- full_rain_data %>% mutate(eastone = east/1000, northone = north/1000,
+                               aspectsin = sin(aspect_10km), aspectcos = cos(aspect_10km))
+full_coords <- full_rain_data %>% group_by(stno) %>% slice(1) %>%
+  dplyr::select(stno, east, north) %>% as.matrix()
+full_bfs <- add_basis_functions(full_coords[, 2:3], list(nodes36$nodes, nodes191$nodes),
+                           supportlist = list(2, 2), bfs_type = "Mat",
+                           parlist = list(c(1, 50000, 0, 0.5), c(1, 15000, 0, 0.5)),
+                           base_formula = base_formula)
+
+
+```
+
+Bayesian Optimization
+
+```{r}
+
+library(tidymodels)
+library(bonsai)
+library(doParallel)
+
+tidymodels_prefer()
+
+grid_LTA <- read.csv("../../Data/ireland/island_grid_geo_8110_ok.csv", header = T)
+
+for(current_day in 1:30){
+
+  st <- Sys.time()
+  
+  ## Get formula and data for current day
+  daily_f <- bfs$f
+  daily_rain <- xgb_df[xgb_df$day == current_day, ]
+  daily_rain <- cbind(daily_rain, 
+                      bfs$basis_functions[match(daily_rain$stno, coords[, 1]), ])
+  
+  ## Set up final qc stations (for tuning bayesian model)
+  full_daily_rain <- xgb_df_val[xgb_df_val$day == current_day, ]
+  full_daily_rain <- full_daily_rain[complete.cases(full_daily_rain), ]
+  full_daily_rain <- cbind(full_daily_rain,
+                           full_bfs$basis_functions[match(full_daily_rain$stno, full_coords[, 1]), ])
+  
+  
+  ## Need month to pull correct LTA for grid
+  current_month <- daily_rain[1, "month"]
+  
+  ## Remove any columns that are all zeros (not too important)
+  bf_cols <- names(daily_rain)[grepl("^B", names(daily_rain))]
+  removed_bf_cols <- bf_cols[colSums(daily_rain[bf_cols]) == 0]
+  if(length(removed_bf_cols) > 0){
+      daily_rain <- daily_rain[ , !(names(daily_rain) %in% 
+                                      removed_bf_cols), drop = FALSE]
+      full_daily_rain <- full_daily_rain[ , !(names(full_daily_rain) %in% 
+                                                removed_bf_cols), drop = FALSE]
+      daily_f <- update(bfs$f, paste("~ . -", paste(removed_bf_cols, collapse = " - ")))
+  }
+  
+  ## Setup training data
+  X_train <- model.matrix(daily_f, daily_rain)
+  full_X_train <- model.matrix(daily_f, full_daily_rain) 
+  y_train <- log1p(daily_rain$rainfall)
+  full_y_train <- log1p(full_daily_rain$rainfall)
+  
+  # Scaling
+  X_train <- scale(X_train)
+  train_means <- attr(X_train, "scaled:center")
+  train_sds <- attr(X_train, "scaled:scale")
+  full_X_train <- scale(full_X_train, center = train_means, scale = train_sds)
+  
+  ## Get the final qc stations too
+  full_plot_stations <- full_rain_data %>% filter(day == current_day) 
+  
+  # train_df <- as.data.frame(X_train)
+  # full_train_df <- as.data.frame(full_X_train)
+  # train_df$rainfall <- y_train
+  # full_train_df$rainfall <- full_y_train
+  # 
+  # rec <- recipe(rainfall ~ ., data = train_df)
+  # 
+  # xgb_spec <-
+  #   boost_tree(
+  #     trees = 5000,
+  #     tree_depth = 3,
+  #     min_n = 1,
+  #     loss_reduction = 0,
+  #     sample_size = tune(),
+  #     learn_rate = 0.2,
+  #     mtry = tune()
+  #   ) %>%
+  #   set_engine(
+  #     "xgboost",
+  #     # objective = "reg:pseudohubererror",
+  #     objective = "reg:squarederror",
+  #     reg_lambda = tune()
+  #   ) %>%
+  #   set_mode("regression")
+  # 
+  # wf <- workflow() %>%
+  #   add_recipe(rec) %>%
+  #   add_model(xgb_spec)
+  # 
+  # params <- parameters(
+  #   mtry(range = c(20, 150)),
+  #   sample_prop(range = c(0.05, 0.5)),
+  #   new_quant_param(
+  #     type = "double",
+  #     range = c(10, 300),
+  #     inclusive = c(TRUE, TRUE),
+  #     label = c(reg_lambda = "L2 regularization")
+  #   )
+  # )
+  # 
+  # train_df$train <- T; full_train_df$train <- F
+  # train_val_df <- rbind(train_df, full_train_df)
+  # spl <- rsample::make_splits(
+  #   x = list(analysis = which(train_val_df$train),
+  #            assessment = which(!train_val_df$train)),
+  #   data = train_val_df
+  # )
+  # 
+  # folds <- rsample::manual_rset(
+  #   splits = list(spl),
+  #   ids = "manual"
+  # )
+  # 
+  # 
+  # initial <- grid_space_filling(params, size = 20)
+  # 
+  # conflicted::conflicts_prefer(yardstick::rsq)
+  # initial_res <-
+  #   tune_grid(
+  #     wf,
+  #     resamples = folds,
+  #     grid = initial,
+  #     metrics = metric_set(rsq)
+  #   )
+  # 
+  # bayes_res <-
+  #   tune_bayes(
+  #     wf,
+  #     resamples = folds,
+  #     initial = initial_res,
+  #     param_info = params,
+  #     iter = 50,
+  #     metrics = metric_set(rsq),
+  #     control = control_bayes(verbose = TRUE,
+  #                             verbose_iter = TRUE,
+  #                             no_improve = 25,
+  #                             uncertain = 10)
+  #   )
+  # best_params <- select_best(bayes_res, metric = "rsq")
+  # 
+  # final_wf <- finalize_workflow(wf, best_params)
+  # model <- fit(final_wf, data = train_df)
+
+  model <- xgboost(x = X_train,
+                   y = y_train,
+                   objective = "reg:squarederror",
+                   nrounds = 5000,
+                   learning_rate = 0.1,
+                   max_depth = 3,
+                   # min_child_weight = 1,
+                   verbosity = 0,
+                   reg_lambda = 70,
+                   subsample = 0.2,
+                   nthreads = 12,
+                   colsample_bytree = 0.2)
+  
+  
+  ## Setup grid for prediction
+  plot_grid <- cbind(xgb_grid, grid_bfs$basis_functions)
+  plot_grid$rainfall <- 0
+  plot_grid$LTA <- grid_LTA[[paste0("aar8110m", current_month)]]
+  plot_grid <- plot_grid %>% mutate(aspectsin = sin(aspect_10km),
+                                    aspectcos = cos(aspect_10km))
+  
+  if(length(removed_bf_cols) > 0){
+    plot_grid <- plot_grid[ , !(names(plot_grid) %in% removed_bf_cols), drop = FALSE]
+  }
+  X_test <- model.matrix(daily_f, plot_grid)
+  X_test <- scale(X_test, center = train_means, scale = train_sds)
+  
+  ## Predict on to grid
+  plot_grid$rainfall <- expm1(predict(model, X_test, type = "response"))
+  # plot_grid$rainfall <- predict(model, X_test, type = "numeric")^2
+  plot_grid$rainfall[plot_grid$rainfall < 0] <- 0
+  plot_grid <- plot_grid %>% dplyr::select(east, north, rainfall)
+  
+  ## Get stations for overlay on to plot
+  plot_stations <- daily_rain %>% dplyr::select(east, north, rainfall)
+
+  ## Get the final qc stations too
+  full_plot_stations <- full_rain_data %>% filter(day == current_day) %>%
+    dplyr::select(east, north, rainfall)
+  
+  xgb_prediction_plot <- 
+      
+    base_grid_plot(plot_grid, island_outline, response = "rainfall", 
+                   stations = plot_stations, station_size = 2, bias=0.5,
+                   title = "spatial XGBoost",
+                   ymin = 0, ymax = pmax(2, max(plot_grid$rainfall)),
+                   nbreaks=10) +
+    theme(plot.title = element_text(size = 20))
+  
+  ggsave(paste0("../Figures/bcoonan.daily_rain_provisional_clean/XGB_rainfall_grids/predicted_log/",
+                "XGB_November_2024_day_", current_day, ".png"),
+         plot = xgb_prediction_plot, bg = "white",
+         width=10, height=10)
+  
+  print(paste0("Day ", current_day, " done"))
+  print("Best params")
+  print(Sys.time() - st)
+}
+
+
+```
