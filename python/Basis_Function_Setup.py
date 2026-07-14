@@ -1,5 +1,6 @@
 # %%
 import numpy as np
+import pandas as pd
 from utilities import make_mesh
 from utilities import add_basis_functions
 from Data_Setup import island_outline, grid, rain_data
@@ -16,13 +17,21 @@ coords = (
     [["stno", "east", "north"]]
     .to_numpy()
 )
+# Some data transformations
 xgb_df = rain_data.assign(
     eastone=rain_data["east"] / 1000,
     northone=rain_data["north"] / 1000,
     aspectsin=np.sin(rain_data["aspect_10km"]),
     aspectcos=np.cos(rain_data["aspect_10km"])
 )
+xgb_grid = grid.assign(
+    eastone=rain_data["east"] / 1000,
+    northone=rain_data["north"] / 1000,
+    aspectsin=np.sin(rain_data["aspect_10km"]),
+    aspectcos=np.cos(rain_data["aspect_10km"])
+)
 
+# Generate basis functions for stations and grid points
 bfs = add_basis_functions(
     coords[:, 1:3],
     [nodes75, nodes250],
@@ -33,6 +42,12 @@ bfs = add_basis_functions(
         (1, 15000, 0, 0.5),
     ],
 )
+bfs = pd.DataFrame(
+    bfs, 
+    columns=[f"B{i+1}" for i in range(bfs.shape[1])],
+    index=coords[:, 0]
+    )
+
 grid_bfs = add_basis_functions(
     grid[["east", "north"]].to_numpy(),
     [nodes75, nodes250],
@@ -43,5 +58,7 @@ grid_bfs = add_basis_functions(
         (1, 15000, 0, 0.5),
     ],
 )
-
-xgb_grid = grid.assign(eastone=grid["east"] / 1000, northone=grid["north"] / 1000)
+grid_bfs = pd.DataFrame(
+    grid_bfs,
+    columns=[f"B{i+1}" for i in range(grid_bfs.shape[1])]
+)
