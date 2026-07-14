@@ -30,7 +30,6 @@ add_basis_functions <-
     for (i in seq_along(nodelist)){
 
       nodes <- nodelist[[i]]
-      coords_normalized <- coords
 
       ## Distances, parameters, and support
       sd <- spDists(coords, nodes)
