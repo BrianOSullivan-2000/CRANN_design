@@ -1,8 +1,8 @@
 
 ################################################################################
 
-## Make a spatial mesh for various methods - I most often    ##
-## use this approach for spatially embedded Random Forests   ##
+## Make a spatial mesh for various methods - I most often
+## use this approach for spatially embedded XGBoost
 
 ################################################################################
 
