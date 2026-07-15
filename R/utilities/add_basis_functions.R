@@ -81,7 +81,7 @@ add_basis_functions <-
     # }
 
     ## Add column names and add basis functions to formula
-    colnames(basis_functions) <- paste0("B", seq_along(basis_functions))
+    colnames(basis_functions) <- paste0("B", seq_len(ncol(basis_functions)))
     f <- as.formula(paste(
       base_formula, "+",
       paste(colnames(basis_functions), collapse = "+")

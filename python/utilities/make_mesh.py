@@ -36,6 +36,7 @@ def make_mesh(island_outline, grid, a, q, buffer=5000, simplify=10000, plot=Fals
         min_angle=q
     )
     mesh_points = np.array(mesh.points)
+    mesh_points = np.array(mesh.points) * scale + mean
 
     if plot:
         plt.figure()
@@ -47,7 +48,8 @@ def make_mesh(island_outline, grid, a, q, buffer=5000, simplify=10000, plot=Fals
                 [tri[0, 1], tri[1, 1], tri[2, 1], tri[0, 1]]
             )
 
+        plt.scatter(island_outline["x"], island_outline["y"], c="grey", s=1)
         plt.axis("equal")
         plt.show()
 
-    return(np.array(mesh.points) * scale + mean)
+    return(mesh_points)
