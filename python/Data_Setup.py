@@ -6,7 +6,7 @@ import numpy as np
 
 # Read target data from SQL
 target_year = 2024
-target_month = 11
+target_month = 2
 
 sql_query = f"""
 SELECT 

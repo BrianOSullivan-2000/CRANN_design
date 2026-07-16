@@ -5,10 +5,12 @@ from utilities import make_mesh
 from utilities import add_basis_functions
 from Data_Setup import island_outline, grid, rain_data
 
-nodes81 = make_mesh(island_outline, grid, a = 0.2, q = 30, 
+nodes58 = make_mesh(island_outline, grid, a = 0.1, q = 30, 
                     buffer = 6000, simplify = 10000, plot = False)
-nodes243 = make_mesh(island_outline, grid, a = 0.05, q = 30, 
+nodes129 = make_mesh(island_outline, grid, a = 0.04, q = 30, 
                      buffer = 8000, simplify = 10000, plot = False)
+nodes241 = make_mesh(island_outline, grid, a = 0.02, q = 30, 
+                     buffer = 10000, simplify = 10000, plot = False)
 
 # Station coordinates
 coords = (
@@ -34,12 +36,13 @@ xgb_grid = grid.assign(
 # Generate basis functions for stations and grid points
 bfs = add_basis_functions(
     coords[:, 1:3],
-    [nodes81, nodes243],
-    supportlist=[2, 2],
+    [nodes58, nodes129, nodes241],
+    supportlist=[8, 7, 5],
     bfs_type="Mat",
     parlist=[
-        (1, 50000, 0, 0.5),
-        (1, 15000, 0, 0.5),
+        (1, 16000, 0, 1),
+        (1, 13000, 0, 0.5),
+        (1, 9000, 0, 0.5)
     ],
 )
 bfs = pd.DataFrame(
@@ -50,15 +53,20 @@ bfs = pd.DataFrame(
 
 grid_bfs = add_basis_functions(
     grid[["east", "north"]].to_numpy(),
-    [nodes81, nodes243],
-    supportlist=[2, 2],
+    [nodes58, nodes129, nodes241],
+    supportlist=[8, 7, 5],
     bfs_type="Mat",
     parlist=[
-        (1, 50000, 0, 0.5),
-        (1, 15000, 0, 0.5),
+        (1, 16000, 0, 1),
+        (1, 13000, 0, 0.5),
+        (1, 9000, 0, 0.5)
     ],
 )
 grid_bfs = pd.DataFrame(
     grid_bfs,
     columns=[f"B{i+1}" for i in range(grid_bfs.shape[1])]
 )
+
+# from utilities import base_grid_plot
+# plot_grid = pd.concat([grid, grid_bfs], axis=1)
+# base_grid_plot(plot_grid, island_outline = 5, response = "B25")

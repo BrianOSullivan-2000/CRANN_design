@@ -10,6 +10,7 @@ from Basis_Function_Setup import bfs, grid_bfs, xgb_df, xgb_grid
 from utilities import base_grid_plot
 
 features = ["eastone", "northone", "points5", "dist2c", 
+            "n5", "e5", "w5", "s5",
             "exp25k", "LTA", "aspectsin", "aspectcos"]
 
 for current_day in rain_data["day"].unique():
@@ -30,17 +31,17 @@ for current_day in rain_data["day"].unique():
     Xtrain = xgb.DMatrix(X, label=y)
 
     param = {
-        "max_depth": 3, 
-        "eta": 0.3, 
+        "max_depth": 6,
+        "eta": 0.1, 
         "objective": "reg:squarederror",
-        "subsample": 0.2,
-        "colsample_bytree": 0.15,
+        "subsample": 0.4,
+        "colsample_bytree": 0.05,
         "lambda": 100,
-        "num_parallel_tree": 3,
+        # "num_parallel_tree": 3,
     }
 
     # Train!
-    model = xgb.train(param, Xtrain, num_boost_round=2000)
+    model = xgb.train(param, Xtrain, num_boost_round=5000)
 
     ## Get grid data
     plot_grid = pd.concat([xgb_grid, grid_bfs], axis=1)
@@ -61,13 +62,6 @@ for current_day in rain_data["day"].unique():
                 ymin = 0, ymax = np.maximum(2, predicted_values.max()),
                 nbreaks = 10,
                 
-                save_file = f"../Figures/daily_rain_provisional/predicted_log1p/python/XGB_November_2024_day_{current_day}.png")
-    
-    base_grid_plot(grid=plot_grid, island_outline = 5, response="rainfall",
-                stations = daily_rain,
-                ymin = 0, ymax = np.maximum(2, predicted_values.max()),
-                nbreaks = 100,
-                
-                save_file = f"../Figures/daily_rain_provisional/predicted_log1p/python/XGB_November_2024_day_{current_day}_rough.png")
+                save_file = f"../Figures/daily_rain_provisional/predicted_log1p/python/XGB_February_2024_day_{current_day}.png")
 
     print(f"Day {current_day} finished in {round(time.perf_counter() - st, 4)} s")
