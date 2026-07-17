@@ -4,22 +4,26 @@ import pandas as pd
 import numpy as np
 import xgboost as xgb
 
-from Data_Setup import grid_LTA, rain_data
 from Basis_Function_Setup import bfs, grid_bfs, xgb_df, xgb_grid
-
 from utilities import base_grid_plot
 
 features = ["eastone", "northone", "points5", "dist2c", 
             "n5", "e5", "w5", "s5",
             "exp25k", "LTA", "aspectsin", "aspectcos"]
 
-for current_day in rain_data["day"].unique():
+# Loop through each unique date
+for year, month, day in (
+    xgb_df[["year", "month", "day"]]
+    .drop_duplicates()
+    .sort_values(["year", "month", "day"])
+    .itertuples(index=False, name=None)
+):
 
     st = time.perf_counter()
 
     ## Add basis functions (then drop all zero columns)
     daily_rain = (
-        xgb_df.loc[xgb_df["day"] == current_day, :]
+        xgb_df.loc[xgb_df["day"] == day, :]
         .join(bfs, on="stno")
     )
     daily_rain = daily_rain.loc[:, (daily_rain != 0).any(axis=0)]
@@ -46,9 +50,8 @@ for current_day in rain_data["day"].unique():
     ## Get grid data
     plot_grid = pd.concat([xgb_grid, grid_bfs], axis=1)
 
-    ## Add LTA column then only keep features in model
-    current_month = daily_rain["month"].iloc[0]
-    plot_grid["LTA"] = grid_LTA[f"aar8110m{current_month}"]
+    ## Add LTA column
+    plot_grid["LTA"] = plot_grid[f"aar8110m{month}"]
 
     ## Predict on to grid
     Xtest = xgb.DMatrix(plot_grid[X.columns])
@@ -57,11 +60,11 @@ for current_day in rain_data["day"].unique():
     predicted_values = np.clip(predicted_values,0, None)
     plot_grid["rainfall"] = predicted_values
 
-    base_grid_plot(grid=plot_grid, island_outline = 5, response="rainfall",
+    base_grid_plot(grid=plot_grid, response="rainfall",
                 stations = daily_rain,
                 ymin = 0, ymax = np.maximum(2, predicted_values.max()),
                 nbreaks = 10,
                 
-                save_file = f"../Figures/daily_rain_provisional/predicted_log1p/python/XGB_February_2024_day_{current_day}.png")
+                save_file = f"../Figures/daily_rain_provisional/predicted_log1p/python/XGB_{year}_{month}_{day}.png")
 
-    print(f"Day {current_day} finished in {round(time.perf_counter() - st, 4)} s")
+    print(f"Day {day} finished in {round(time.perf_counter() - st, 4)} s")

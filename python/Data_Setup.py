@@ -6,7 +6,7 @@ import numpy as np
 
 # Read target data from SQL
 target_year = 2024
-target_month = 2
+target_month = 11
 
 sql_query = f"""
 SELECT 
@@ -46,10 +46,13 @@ island_outline = pd.read_csv(home_dir / "Data/irlcoast.csv")
 grid_LTA = pd.read_csv(home_dir / "Data/island_grid_geo_8110_ok.csv")
 LTAs = pd.read_csv(home_dir / "Data/station_LTAs_8110.csv")
 
+# Add LTAs to grid
+grid[grid_LTA.filter(regex=r'^aar8110m').columns] = grid_LTA.filter(regex=r'^aar8110m')
+
 # Data cleaning
 rain_data = (
     rain_data_raw[rain_data_raw["ind"].isin(["qc_ok", "bootstrapping", "regression"])]
-    [["stno", "east", "north", "elev", "day", "month", "rainfall"]]
+    [["stno", "east", "north", "elev", "day", "month", "year", "rainfall"]]
     .merge(stations, on="stno", how="left", suffixes=("", ".y"))
 )
 rain_data = rain_data.loc[:, ~rain_data.columns.str.endswith(".y")]

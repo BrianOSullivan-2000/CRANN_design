@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 from matplotlib.ticker import MaxNLocator
 
-def base_grid_plot(grid, island_outline, stations=None,
+def base_grid_plot(grid, stations=None,
                    response="y", bbox = None,
                    
                    title="", legend_title="",
