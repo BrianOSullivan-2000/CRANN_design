@@ -109,7 +109,7 @@ for year, month, day in (
     period = (year, month, day)
     if current_period is not None and period != current_period:
         feature_score_results.to_csv(
-            "feature_score_results.csv",
+            "../Results/feature_score_results_2024_2026.csv",
             index=False
         )
         print(f"Period {current_period} finished")
