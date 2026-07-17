@@ -1,15 +1,19 @@
-# %% 
+# %%
 import time
 import pandas as pd
 import numpy as np
 import xgboost as xgb
+import shap
 from utilities import base_grid_plot
 from scipy.spatial.distance import cdist
 
-
 # Setup from previous scripts #
-from Basis_Function_Setup import bfs, grid_bfs, xgb_df, xgb_grid, nodes58, nodes129, nodes241
-features = ["eastone", "northone", "points5", "dist2c",  
+from Basis_Function_Setup import bfs, grid_bfs, xgb_df, xgb_grid
+
+
+
+
+features = ["eastone", "northone", "points5", "dist2c",
             "n5", "e5", "w5", "s5",
             "exp25k", "LTA", "aspectsin", "aspectcos"]
 
@@ -32,36 +36,47 @@ def setup_xgb_data(df, features, bfs,
         Xmean, Xsd = X.mean(), X.std()
         X = (X - Xmean) / Xsd
     y = np.log1p(daily_rain["rainfall"])
-    Xtrain = xgb.DMatrix(X, label=y)
+    Xtrain = X
 
     # Set up grid
     Xtest = None
     if grid is not None and grid_bfs is not None:
         grid = pd.concat([grid, grid_bfs], axis=1)
         grid["LTA"] = grid[f"aar8110m{month}"]
-        Xtest = xgb.DMatrix(grid[X.columns])
+        Xtest = grid[X.columns]
         if scale:
-            Xtest = xgb.DMatrix((grid[X.columns] - Xmean) / Xsd)
+            Xtest = (grid[X.columns] - Xmean) / Xsd
 
-    return Xtrain, Xtest
+    return Xtrain, y, Xtest
 
 
 
 
 def fit_xgb_model(
-        Xtrain, 
+        Xtrain,
+        y,
         param={
             "max_depth": 6,
-            "eta": 0.1, 
+            "eta": 0.1,
             "objective": "reg:squarederror",
             "subsample": 0.4,
             "colsample_bytree": 0.05,
             "lambda": 100,
-        }, 
+        },
         num_rounds=5000,
         Xtest=None
 ):
-    model = xgb.train(param, Xtrain, num_boost_round=num_rounds)
+    model = xgb.XGBRegressor(
+        n_estimators=num_rounds,
+        max_depth=param["max_depth"],
+        learning_rate=param["eta"],
+        objective=param["objective"],
+        subsample=param["subsample"],
+        colsample_bytree=param["colsample_bytree"],
+        reg_lambda=param["lambda"],
+        enable_categorical=False
+    )
+    model.fit(Xtrain, y)
 
     predicted_values = None
     if Xtest is not None:
@@ -70,6 +85,16 @@ def fit_xgb_model(
     return model, predicted_values
 
 
+# Dataframe where we save feature scores
+feature_score_results = pd.DataFrame(
+    index=range(xgb_df[["year", "month", "day"]].drop_duplicates().shape[0]),
+    columns=["year", "month", "day"] + features + list(bfs.columns)
+)
+feature_score_results.loc[:, ["year", "month", "day"]] = (
+    xgb_df[["year", "month", "day"]].drop_duplicates().values
+)
+current_period = None
+st = time.perf_counter()
 
 
 # Loop through each unique date
@@ -80,45 +105,58 @@ for year, month, day in (
     .itertuples(index=False, name=None)
 ):
     
-    year=2024
-    month=1
-    day=1
-    Xtrain, Xtest = setup_xgb_data(xgb_df, features, bfs,
-                                   day, month, year,
-                                   scale=True,
-                                   grid=xgb_grid, grid_bfs=grid_bfs)
-    
-    model = fit_xgb_model(Xtrain, Xtest=Xtest)
+    # If it's a new month, save the data
+    period = (year, month, day)
+    if current_period is not None and period != current_period:
+        feature_score_results.to_csv(
+            "feature_score_results.csv",
+            index=False
+        )
+        print(f"Period {current_period} finished")
+        print(f"Time taken {round(time.perf_counter() - st, 4)} s")
+        st = time.perf_counter()
+    current_period = period
+
+    Xtrain, y, Xtest = setup_xgb_data(xgb_df, features, bfs,
+                                      day, month, year,
+                                      scale=True)
+
+    model, predicted_values = fit_xgb_model(Xtrain, y, Xtest=Xtest)
 
     # Get feature importance
-    feature_scores = model[0].get_score(importance_type="weight")
-    # feature_scores = model[0].get_score(importance_type="gain")
+    feature_scores = model.get_booster().get_score(importance_type="weight")
+    feature_scores = np.array(list(feature_scores.values()))
+    current_date_idx = (
+        (feature_score_results["year"] == year) &
+        (feature_score_results["month"] == month) &
+        (feature_score_results["day"] == day)
+    )
+    feature_score_results.loc[current_date_idx, model.feature_names_in_] = feature_scores
 
-
-    ## Code available to check a DI plot ##
-    # Weight training data
-    Xtrain_np = Xtrain.get_data().toarray()
-    Xtrain_weighted = Xtrain_np * np.array(list(feature_scores.values()))
-
-    # Calculate DI for training data
-    D = cdist(Xtrain_weighted, Xtrain_weighted, metric="euclidean")
-    np.fill_diagonal(D, np.inf)
-    trainDist_avrgmean = np.nanmean(np.where(np.isinf(D), np.nan, D))
-    dissimilarity_index = D.min(axis=1) / trainDist_avrgmean
-
-    # Weight grid, then calculate DI
-    Xtest_np = Xtest.get_data().toarray()
-    Xtest_weighted = Xtest_np * np.array(list(feature_scores.values()))
-    D_grid = cdist(Xtrain_weighted, Xtest_weighted, metric="euclidean")
-    dissimilarity_index_grid = D_grid.min(axis=0) / trainDist_avrgmean
-
-    # Plot
-    xgb_grid["DI"] = dissimilarity_index_grid
-    xgb_df["DI"] = 0
-    base_grid_plot(xgb_grid, response="DI", nbreaks=20, stations=xgb_df)
-
-    nn = pd.DataFrame(np.vstack((nodes58, nodes129, nodes241)), columns = ["east", "north"])
-    nn["DI"] = 0
-    base_grid_plot(xgb_grid, response="DI", nbreaks=20, stations=nn)
+    print(year, month, day)
     
-    break
+    # ## Code available to check a DI plot ##
+    # # Weight training data
+    # Xtrain_weighted = Xtrain * np.array(list(feature_scores.values()))
+
+    # # Calculate DI for training data
+    # D = cdist(Xtrain_weighted, Xtrain_weighted, metric="euclidean")
+    # np.fill_diagonal(D, np.inf)
+    # trainDist_avrgmean = np.nanmean(np.where(np.isinf(D), np.nan, D))
+    # dissimilarity_index = D.min(axis=1) / trainDist_avrgmean
+
+    # # Weight grid, then calculate DI
+    # Xtest_weighted = Xtest * np.array(list(feature_scores.values()))
+    # D_grid = cdist(Xtrain_weighted, Xtest_weighted, metric="euclidean")
+    # dissimilarity_index_grid = D_grid.min(axis=0) / trainDist_avrgmean
+
+    # # Plot
+    # xgb_grid["DI"] = dissimilarity_index_grid
+    # xgb_df["DI"] = 0
+    # base_grid_plot(xgb_grid, response="DI", nbreaks=20, stations=xgb_df)
+    # break
+
+feature_score_results.to_csv(
+    "feature_score_results.csv",
+    index=False
+)
