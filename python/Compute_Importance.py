@@ -3,12 +3,13 @@ import time
 import pandas as pd
 import numpy as np
 import xgboost as xgb
-import shap
-from utilities import base_grid_plot
-from scipy.spatial.distance import cdist
+
+# from utilities import base_grid_plot
+# from scipy.spatial.distance import cdist
 
 # Setup from previous scripts #
-from Basis_Function_Setup import bfs, grid_bfs, xgb_df, xgb_grid
+from Basis_Function_Setup import bfs, xgb_df
+# from Basis_Function_Setup import grid_bfs, xgb_grid
 
 
 features = ["eastone", "northone", "points5", "dist2c",
