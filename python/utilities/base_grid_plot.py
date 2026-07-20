@@ -11,34 +11,27 @@ def base_grid_plot(grid, stations=None,
                    color_palette=["#ffffd9", "#1d91c0", "#081d58"], bias = 1,
                    breaks=None, nbreaks=10, ymin=None, ymax=None,
 
-                   fig_size=(12, 12), save_file=None):
+                   fig_size=(12, 12), save_file=None, ax=None):
 
     ## Make the raster
 
-    # Get all unique coordinates
     east_coords = np.sort(grid["east"].unique())
     north_coords = np.sort(grid["north"].unique())
 
-    n_east, n_north = len(east_coords), len(north_coords)
-    east_idx = {x: i for i, x in enumerate(east_coords)}
-    north_idx = {y: i for i, y in enumerate(north_coords)}
-    raster = np.full((n_north, n_east), np.nan)
-
-    ## Fill with target parameter values
-    for _, row in grid.iterrows():
-        i = north_idx[row["north"]]
-        j = east_idx[row["east"]]
-        raster[i, j] = row[response]
+    raster = (
+        grid.pivot(index="north", columns="east", values=response)
+        .reindex(index=north_coords, columns=east_coords)
+        .values
+    )
 
     ## Origin starts at top left, so we have to flip the raster
     raster = np.flipud(raster)
     extent = (
-        east_coords.min(), 
-        east_coords.max(), 
-        north_coords.min(), 
+        east_coords.min(),
+        east_coords.max(),
+        north_coords.min(),
         north_coords.max()
     )
-
 
     ## Set up color scheme
 
@@ -59,9 +52,12 @@ def base_grid_plot(grid, stations=None,
     cmap = mcolors.ListedColormap(color_palette)
     norm = mcolors.BoundaryNorm(breaks, ncolors=len(color_palette), clip=True)
 
-    plt.figure(figsize=fig_size)
+    new_plot = False
+    if ax is None:
+        fig, ax = plt.subplots(figsize=fig_size)
+        new_plot = True
 
-    img = plt.imshow(
+    img = ax.imshow(
         raster,
         extent=extent,
         cmap=cmap,
@@ -69,7 +65,7 @@ def base_grid_plot(grid, stations=None,
     )
 
     if stations is not None:
-        plt.scatter(
+        ax.scatter(
             stations["east"],
             stations["north"],
             c=stations[response],
@@ -80,18 +76,21 @@ def base_grid_plot(grid, stations=None,
             linewidth=0.5,
             zorder=10
         )
-    cbar = plt.colorbar(img, ticks = breaks)
+    cbar = plt.colorbar(img, ax=ax, ticks=breaks)
 
     if bbox is not None:
-        plt.xlim((bbox[0], bbox[1]))
-        plt.ylim((bbox[2], bbox[3]))
+        ax.set_xlim((bbox[0], bbox[1]))
+        ax.set_ylim((bbox[2], bbox[3]))
 
-    plt.title(title)
+    ax.set_title(title)
     cbar.set_label(legend_title)
-    plt.xlabel("Easting (m)")
-    plt.ylabel("Northing (m)")
+    ax.set_xlabel("Easting (m)")
+    ax.set_ylabel("Northing (m)")
 
     if save_file is not None:
-        plt.savefig(save_file, dpi=300, bbox_inches='tight') 
-    else:
+        plt.savefig(save_file, dpi=300, bbox_inches="tight")
+
+    if new_plot:
         plt.show()
+    else:
+        return ax
