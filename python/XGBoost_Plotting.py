@@ -38,14 +38,14 @@ for year, month, day in (
         "max_depth": 6,
         "eta": 0.1, 
         "objective": "reg:squarederror",
-        "subsample": 0.4,
+        "subsample": 0.35,
         "colsample_bytree": 0.05,
         "lambda": 100,
         # "num_parallel_tree": 3,
     }
 
     # Train!
-    model = xgb.train(param, Xtrain, num_boost_round=5000)
+    model = xgb.train(param, Xtrain, num_boost_round=6000)
 
     ## Get grid data
     plot_grid = pd.concat([xgb_grid, grid_bfs], axis=1)
@@ -63,8 +63,8 @@ for year, month, day in (
     base_grid_plot(grid=plot_grid, response="rainfall",
                 stations = daily_rain,
                 ymin = 0, ymax = np.maximum(2, predicted_values.max()),
-                nbreaks = 10,
+                nbreaks = 20,
                 
-                save_file = f"../Figures/daily_rain_provisional/predicted_log1p/python/XGB_{year}_{month}_{day}.png")
+                save_file = f"../Figures/daily_rain_provisional/predicted_log1p/python/XGB_{year}_{month}_{day}_new_mesh.png")
 
     print(f"Day {day} finished in {round(time.perf_counter() - st, 4)} s")

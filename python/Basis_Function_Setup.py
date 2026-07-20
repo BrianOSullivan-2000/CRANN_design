@@ -4,13 +4,21 @@ import pandas as pd
 from utilities import make_mesh
 from utilities import add_basis_functions
 from Data_Setup import island_outline, grid, rain_data
+from scipy.spatial import cKDTree
 
 nodes58 = make_mesh(island_outline, grid, a = 0.1, q = 30, 
                     buffer = 6000, simplify = 10000, plot = False)
-nodes129 = make_mesh(island_outline, grid, a = 0.04, q = 30, 
+nodes129 = make_mesh(island_outline, grid, a = 0.033, q = 30, 
                      buffer = 8000, simplify = 10000, plot = False)
-nodes241 = make_mesh(island_outline, grid, a = 0.02, q = 30, 
+nodes241 = make_mesh(island_outline, grid, a = 0.015, q = 30, 
                      buffer = 10000, simplify = 10000, plot = False)
+
+# Remove nodes from fine meshes that are too close to primary nodes (4km)
+threshold = 4000
+dist129, _ = cKDTree(nodes58).query(nodes129, k=1)
+nodes129 = nodes129[dist129 > threshold]
+dist241, _ = cKDTree(np.vstack([nodes58, nodes129])).query(nodes241, k=1)
+nodes241 = nodes241[dist241 > threshold]
 
 # Station coordinates
 coords = (

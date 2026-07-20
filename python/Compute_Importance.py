@@ -11,8 +11,6 @@ from scipy.spatial.distance import cdist
 from Basis_Function_Setup import bfs, grid_bfs, xgb_df, xgb_grid
 
 
-
-
 features = ["eastone", "northone", "points5", "dist2c",
             "n5", "e5", "w5", "s5",
             "exp25k", "LTA", "aspectsin", "aspectcos"]
@@ -25,7 +23,7 @@ def setup_xgb_data(df, features, bfs,
 
     # Set up train data
     daily_rain = (
-        df.loc[df["day"] == day, :]
+        df.loc[(df["year"] == year) & (df["month"] == month) & (df["day"] == day), :]
         .join(bfs, on="stno")
     )
     daily_rain = daily_rain.loc[:, (daily_rain != 0).any(axis=0)]
@@ -59,11 +57,11 @@ def fit_xgb_model(
             "max_depth": 6,
             "eta": 0.1,
             "objective": "reg:squarederror",
-            "subsample": 0.4,
+            "subsample": 0.35,
             "colsample_bytree": 0.05,
             "lambda": 100,
         },
-        num_rounds=5000,
+        num_rounds=6000,
         Xtest=None
 ):
     model = xgb.XGBRegressor(
@@ -106,7 +104,7 @@ for year, month, day in (
 ):
     
     # If it's a new month, save the data
-    period = (year, month, day)
+    period = (year, month)
     if current_period is not None and period != current_period:
         feature_score_results.to_csv(
             "../Results/feature_score_results_2024_2026.csv",
@@ -119,25 +117,26 @@ for year, month, day in (
 
     Xtrain, y, Xtest = setup_xgb_data(xgb_df, features, bfs,
                                       day, month, year,
-                                      scale=True)
+                                      scale=False)
 
     model, predicted_values = fit_xgb_model(Xtrain, y, Xtest=Xtest)
 
     # Get feature importance
     feature_scores = model.get_booster().get_score(importance_type="weight")
-    feature_scores = np.array(list(feature_scores.values()))
     current_date_idx = (
         (feature_score_results["year"] == year) &
         (feature_score_results["month"] == month) &
         (feature_score_results["day"] == day)
     )
-    feature_score_results.loc[current_date_idx, model.feature_names_in_] = feature_scores
+    feature_score_results.loc[current_date_idx, model.feature_names_in_] = [
+        feature_scores.get(f, 0) for f in model.feature_names_in_
+    ]
 
     print(year, month, day)
     
     # ## Code available to check a DI plot ##
     # # Weight training data
-    # Xtrain_weighted = Xtrain * np.array(list(feature_scores.values()))
+    # Xtrain_weighted = Xtrain * feature_scores
 
     # # Calculate DI for training data
     # D = cdist(Xtrain_weighted, Xtrain_weighted, metric="euclidean")
@@ -146,7 +145,7 @@ for year, month, day in (
     # dissimilarity_index = D.min(axis=1) / trainDist_avrgmean
 
     # # Weight grid, then calculate DI
-    # Xtest_weighted = Xtest * np.array(list(feature_scores.values()))
+    # Xtest_weighted = Xtest * feature_scores
     # D_grid = cdist(Xtrain_weighted, Xtest_weighted, metric="euclidean")
     # dissimilarity_index_grid = D_grid.min(axis=0) / trainDist_avrgmean
 
@@ -157,6 +156,6 @@ for year, month, day in (
     # break
 
 feature_score_results.to_csv(
-    "feature_score_results.csv",
+    "../Results/feature_score_results.csv",
     index=False
 )
