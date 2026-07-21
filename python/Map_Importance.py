@@ -32,7 +32,6 @@ grid_geodata = (
     xgb_grid
     .rename(columns=lambda x: f"LTA{x.replace('aar8110m', '')}" if x.startswith("aar8110m") else x)
     .assign(LTA=lambda d: d.filter(like="LTA").mean(axis=1))
-
 )
 grid_geodata = pd.concat([grid_geodata, grid_bfs], axis=1)[
     ["east", "north"] + 
@@ -88,7 +87,10 @@ plot_stations["DI"] = 0
 base_grid_plot(
     plot_grid, 
     response="DI", 
-    nbreaks=10,
+    breaks=np.append(
+        np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
+        plot_grid["DI"].max()
+    ),
     stations=plot_stations, fig_size=(20, 20),
     color_palette=["#76aadb", "#eeeefa", "#e23e31"]
 )

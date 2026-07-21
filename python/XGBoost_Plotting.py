@@ -69,6 +69,5 @@ for year, month, day in (
                 ymin = 0, ymax = np.maximum(2, predicted_values.max()),
                 nbreaks = 20,
                 
-                save_file = f"../Figures/daily_rain_provisional/predicted_log1p/python/XGB_{year}_{month}_{day}_shorter_range.png")
-
+                save_file = f"../Figures/daily_rain_provisional/predicted_log1p/python/XGB_{year}_{month}_{day}.png")
     print(f"Day {day} finished in {round(time.perf_counter() - st, 4)} s")

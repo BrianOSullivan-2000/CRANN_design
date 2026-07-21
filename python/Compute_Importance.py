@@ -4,12 +4,17 @@ import pandas as pd
 import numpy as np
 import xgboost as xgb
 
-from utilities import base_grid_plot
-from scipy.spatial.distance import cdist
-
 # Setup from previous scripts #
 from Basis_Function_Setup import bfs, xgb_df
+
 from Basis_Function_Setup import grid_bfs, xgb_grid
+from scipy.spatial.distance import cdist
+from utilities import base_grid_plot, base_grid_plotly
+# from Basis_Function_Setup import nodes58, nodes129, nodes241
+import plotly.io as pio
+pio.renderers.default = "browser"
+
+import shap
 
 
 features = ["eastone", "northone", "points5", "dist2c",
@@ -95,7 +100,6 @@ feature_score_results.loc[:, ["year", "month", "day"]] = (
 current_period = None
 st = time.perf_counter()
 
-xgb_df = xgb_df.iloc[(xgb_df["month"] == 11) & (xgb_df["year"] == 2024)]
 
 # Loop through each unique date
 for year, month, day in (
@@ -108,13 +112,18 @@ for year, month, day in (
     # If it's a new month, save the data
     period = (year, month)
     if current_period is not None and period != current_period:
-        # feature_score_results.to_csv(
-        #     "../Results/feature_score_results_2024_2026.csv",
-        #     index=False
-        # )
+        feature_score_results.to_csv(
+            "../Results/feature_score_results_2024_2026_GAIN.csv",
+            index=False
+        )
         print(f"Period {current_period} finished")
         print(f"Time taken {round(time.perf_counter() - st, 4)} s")
         st = time.perf_counter()
+
+        if month==3:
+            break
+
+
     current_period = period
 
     Xtrain, y, Xtest = setup_xgb_data(xgb_df, features, bfs,
@@ -126,7 +135,7 @@ for year, month, day in (
     model, predicted_values = fit_xgb_model(Xtrain, y, Xtest=Xtest)
 
     # Get feature importance
-    feature_scores = model.get_booster().get_score(importance_type="weight")
+    feature_scores = model.get_booster().get_score(importance_type="gain")
     current_date_idx = (
         (feature_score_results["year"] == year) &
         (feature_score_results["month"] == month) &
@@ -136,8 +145,20 @@ for year, month, day in (
         feature_scores.get(f, 0) for f in model.feature_names_in_
     ]
 
+
+    ## START HERE ##
+
+    ## Saving shap values for all grid points would require 136 GB
+    ## Calculating shap values for all grid points is going to take ~35 hours
+
+    explainer = shap.TreeExplainer(model)
+    shap_values = explainer(Xtrain)
+    shap_values_grid = explainer(Xtest)
+
     print(year, month, day)
     
+
+
     ## Code available to check a DI plot ##
     # Weight training data
     Xtrain_weighted = Xtrain * [feature_scores.get(f, 0) for f in model.feature_names_in_]
@@ -156,10 +177,30 @@ for year, month, day in (
     # Plot
     xgb_grid["DI"] = dissimilarity_index_grid
     xgb_df["DI"] = 0
-    base_grid_plot(xgb_grid, response="DI", nbreaks=20, stations=xgb_df)
-    break
+    base_grid_plot(
+        xgb_grid,
+        response="DI",
+        nbreaks=20,
+        stations=xgb_df,
+        bias=2
+    )
 
-# feature_score_results.to_csv(
-#     "../Results/feature_score_results.csv",
-#     index=False
-# )
+    # plot_stations = xgb_df[["east", "north"]]
+    # plot_stations["DI"] = 0
+    # nodes_df = pd.DataFrame(np.vstack((nodes58, nodes129, nodes241)), columns = ["east", "north"])
+    # nodes_df["DI"] = 10
+    # base_grid_plot(
+    #     xgb_grid, 
+    #     response="DI", 
+    #     nbreaks=10, 
+    #     stations=pd.concat([plot_stations, nodes_df], axis=0),
+    #     fig_size=(20, 20)
+    # )
+
+    if day == 1:
+        break
+
+feature_score_results.to_csv(
+    "../Results/feature_score_results_GAIN.csv",
+    index=False
+)
