@@ -4,12 +4,12 @@ import pandas as pd
 import numpy as np
 import xgboost as xgb
 
-# from utilities import base_grid_plot
-# from scipy.spatial.distance import cdist
+from utilities import base_grid_plot
+from scipy.spatial.distance import cdist
 
 # Setup from previous scripts #
 from Basis_Function_Setup import bfs, xgb_df
-# from Basis_Function_Setup import grid_bfs, xgb_grid
+from Basis_Function_Setup import grid_bfs, xgb_grid
 
 
 features = ["eastone", "northone", "points5", "dist2c",
@@ -95,6 +95,7 @@ feature_score_results.loc[:, ["year", "month", "day"]] = (
 current_period = None
 st = time.perf_counter()
 
+xgb_df = xgb_df.iloc[(xgb_df["month"] == 11) & (xgb_df["year"] == 2024)]
 
 # Loop through each unique date
 for year, month, day in (
@@ -107,10 +108,10 @@ for year, month, day in (
     # If it's a new month, save the data
     period = (year, month)
     if current_period is not None and period != current_period:
-        feature_score_results.to_csv(
-            "../Results/feature_score_results_2024_2026.csv",
-            index=False
-        )
+        # feature_score_results.to_csv(
+        #     "../Results/feature_score_results_2024_2026.csv",
+        #     index=False
+        # )
         print(f"Period {current_period} finished")
         print(f"Time taken {round(time.perf_counter() - st, 4)} s")
         st = time.perf_counter()
@@ -118,7 +119,9 @@ for year, month, day in (
 
     Xtrain, y, Xtest = setup_xgb_data(xgb_df, features, bfs,
                                       day, month, year,
-                                      scale=False)
+                                      scale=True,
+                                      grid=xgb_grid, grid_bfs=grid_bfs
+                                      )
 
     model, predicted_values = fit_xgb_model(Xtrain, y, Xtest=Xtest)
 
@@ -135,28 +138,28 @@ for year, month, day in (
 
     print(year, month, day)
     
-    # ## Code available to check a DI plot ##
-    # # Weight training data
-    # Xtrain_weighted = Xtrain * feature_scores
+    ## Code available to check a DI plot ##
+    # Weight training data
+    Xtrain_weighted = Xtrain * [feature_scores.get(f, 0) for f in model.feature_names_in_]
 
-    # # Calculate DI for training data
-    # D = cdist(Xtrain_weighted, Xtrain_weighted, metric="euclidean")
-    # np.fill_diagonal(D, np.inf)
-    # trainDist_avrgmean = np.nanmean(np.where(np.isinf(D), np.nan, D))
-    # dissimilarity_index = D.min(axis=1) / trainDist_avrgmean
+    # Calculate DI for training data
+    D = cdist(Xtrain_weighted, Xtrain_weighted, metric="euclidean")
+    np.fill_diagonal(D, np.inf)
+    trainDist_avrgmean = np.nanmean(np.where(np.isinf(D), np.nan, D))
+    dissimilarity_index = D.min(axis=1) / trainDist_avrgmean
 
-    # # Weight grid, then calculate DI
-    # Xtest_weighted = Xtest * feature_scores
-    # D_grid = cdist(Xtrain_weighted, Xtest_weighted, metric="euclidean")
-    # dissimilarity_index_grid = D_grid.min(axis=0) / trainDist_avrgmean
+    # Weight grid, then calculate DI
+    Xtest_weighted = Xtest * [feature_scores.get(f, 0) for f in model.feature_names_in_]
+    D_grid = cdist(Xtrain_weighted, Xtest_weighted, metric="euclidean")
+    dissimilarity_index_grid = D_grid.min(axis=0) / trainDist_avrgmean
 
-    # # Plot
-    # xgb_grid["DI"] = dissimilarity_index_grid
-    # xgb_df["DI"] = 0
-    # base_grid_plot(xgb_grid, response="DI", nbreaks=20, stations=xgb_df)
-    # break
+    # Plot
+    xgb_grid["DI"] = dissimilarity_index_grid
+    xgb_df["DI"] = 0
+    base_grid_plot(xgb_grid, response="DI", nbreaks=20, stations=xgb_df)
+    break
 
-feature_score_results.to_csv(
-    "../Results/feature_score_results.csv",
-    index=False
-)
+# feature_score_results.to_csv(
+#     "../Results/feature_score_results.csv",
+#     index=False
+# )

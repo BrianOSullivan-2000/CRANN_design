@@ -11,6 +11,8 @@ features = ["eastone", "northone", "points5", "dist2c",
             "n5", "e5", "w5", "s5",
             "exp25k", "LTA", "aspectsin", "aspectcos"]
 
+xgb_df = xgb_df.iloc[(xgb_df["month"] == 11) & (xgb_df["year"] == 2024)]
+
 # Loop through each unique date
 for year, month, day in (
     xgb_df[["year", "month", "day"]]
@@ -23,7 +25,9 @@ for year, month, day in (
 
     ## Add basis functions (then drop all zero columns)
     daily_rain = (
-        xgb_df.loc[xgb_df["day"] == day, :]
+        xgb_df.iloc[(xgb_df["year"] == year) &
+                    (xgb_df["month"] == month) &
+                    (xgb_df["day"] == day), :]
         .join(bfs, on="stno")
     )
     daily_rain = daily_rain.loc[:, (daily_rain != 0).any(axis=0)]
@@ -65,6 +69,6 @@ for year, month, day in (
                 ymin = 0, ymax = np.maximum(2, predicted_values.max()),
                 nbreaks = 20,
                 
-                save_file = f"../Figures/daily_rain_provisional/predicted_log1p/python/XGB_{year}_{month}_{day}_new_mesh.png")
+                save_file = f"../Figures/daily_rain_provisional/predicted_log1p/python/XGB_{year}_{month}_{day}_shorter_range.png")
 
     print(f"Day {day} finished in {round(time.perf_counter() - st, 4)} s")

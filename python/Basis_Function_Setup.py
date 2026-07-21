@@ -45,12 +45,12 @@ xgb_grid = grid.assign(
 bfs = add_basis_functions(
     coords[:, 1:3],
     [nodes58, nodes129, nodes241],
-    supportlist=[8, 7, 5],
+    supportlist=[11, 7, 9],
     bfs_type="Mat",
     parlist=[
-        (1, 16000, 0, 1),
-        (1, 13000, 0, 0.5),
-        (1, 9000, 0, 0.5)
+        (1, 12000, 0, 1),
+        (1, 9000, 0, 0.5),
+        (1, 5000, 0, 0.5)
     ],
 )
 bfs = pd.DataFrame(
@@ -62,12 +62,12 @@ bfs = pd.DataFrame(
 grid_bfs = add_basis_functions(
     grid[["east", "north"]].to_numpy(),
     [nodes58, nodes129, nodes241],
-    supportlist=[8, 7, 5],
+    supportlist=[11, 10, 9],
     bfs_type="Mat",
     parlist=[
-        (1, 16000, 0, 1),
-        (1, 13000, 0, 0.5),
-        (1, 9000, 0, 0.5)
+        (1, 12000, 0, 1),
+        (1, 9000, 0, 0.5),
+        (1, 5000, 0, 0.5)
     ],
 )
 grid_bfs = pd.DataFrame(

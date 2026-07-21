@@ -5,7 +5,7 @@ import numpy as np
 from Data_Setup import LTAs
 from Basis_Function_Setup import bfs, grid_bfs, xgb_df, xgb_grid
 # from Basis_Function_Setup import nodes58, nodes129, nodes241
-# from utilities import base_grid_plot
+from utilities import base_grid_plot
 from scipy.spatial.distance import cdist
 
 feature_scores = pd.read_csv("../Results/feature_score_results_2024_2026.csv")
@@ -42,8 +42,8 @@ grid_geodata = pd.concat([grid_geodata, grid_bfs], axis=1)[
 
 
 # %%
-# plot_grid = grid_geodata[["east", "north"]]
-# plot_stations = station_geodata[["east", "north"]]
+plot_grid = grid_geodata[["east", "north"]]
+plot_stations = station_geodata[["east", "north"]]
 
 
 # Setup station data (you can assign LTA to a given month if desired)
@@ -78,18 +78,28 @@ Xgrid_weighted = Xgrid * np.array(list(mean_scores.values))
 D_grid = cdist(X_weighted, Xgrid_weighted, metric="euclidean")
 dissimilarity_index_grid = D_grid.min(axis=0) / trainDist_avrgmean
 
-# # Plot
-# plot_grid["DI"] = dissimilarity_index_grid
-# plot_stations["DI"] = 0
-# base_grid_plot(
-#     plot_grid, 
-#     response="DI", 
-#     breaks=[0, 0.1, 0.2, 0.5, 1, 2, 3, 5], 
-#     stations=plot_stations, fig_size=(20, 20),
-#     color_palette=["#76aadb", "#eeeefa", "#e23e31"]
-# )
+# # If using plotly, it's easier to look at in browser, just run thi
+# import plotly.io as pio
+# pio.renderers.default = "browser"
+
+# Plot
+plot_grid["DI"] = dissimilarity_index_grid
+plot_stations["DI"] = 0
+base_grid_plot(
+    plot_grid, 
+    response="DI", 
+    nbreaks=10,
+    stations=plot_stations, fig_size=(20, 20),
+    color_palette=["#76aadb", "#eeeefa", "#e23e31"]
+)
 
 # ## Overlay of nodes to see how they affect map
 # nodes_df = pd.DataFrame(np.vstack((nodes58, nodes129, nodes241)), columns = ["east", "north"])
 # nodes_df["DI"] = 10
-# base_grid_plot(plot_grid, response="DI", nbreaks=10, stations=pd.concat([plot_stations, nodes_df], axis=0))
+# base_grid_plotly(
+#     plot_grid, 
+#     response="DI", 
+#     nbreaks=10, 
+#     stations=pd.concat([plot_stations, nodes_df], axis=0),
+#     color_palette=["#76aadb", "#eeeefa", "#e23e31"] 
+# )
