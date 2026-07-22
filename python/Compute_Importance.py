@@ -7,21 +7,14 @@ import xgboost as xgb
 # Setup from previous scripts #
 from Basis_Function_Setup import bfs, xgb_df
 import shap
-
-
 from Basis_Function_Setup import grid_bfs, xgb_grid
-from scipy.spatial.distance import cdist
-from utilities import base_grid_plot
-# from Basis_Function_Setup import nodes58, nodes129, nodes241
-import plotly.io as pio
-pio.renderers.default = "browser"
+
 
 
 
 features = ["eastone", "northone", "points5", "dist2c",
             "n5", "e5", "w5", "s5",
             "exp25k", "LTA", "aspectsin", "aspectcos"]
-
 
 def setup_xgb_data(df, features, bfs,
                    day, month, year,
@@ -42,6 +35,7 @@ def setup_xgb_data(df, features, bfs,
         X = (X - Xmean) / Xsd
     y = np.log1p(daily_rain["rainfall"])
     Xtrain = X
+    Xtrain.index=daily_rain["stno"]
 
     # Set up grid
     Xtest = None
@@ -98,18 +92,27 @@ feature_score_results_GAIN = pd.DataFrame(
 feature_score_results_GAIN.loc[:, ["year", "month", "day"]] = (
     xgb_df[["year", "month", "day"]].drop_duplicates().values
 )
-feature_score_results_SHAP = feature_score_results_GAIN.copy()
-feature_score_results_SHAP_grid_avrg = feature_score_results_GAIN.copy()
+feature_score_results_SHAP_avrg = feature_score_results_GAIN.copy()
+# feature_score_results_SHAP_grid_avrg = feature_score_results_GAIN.copy()
 
+# unique_stations = xgb_df.drop_duplicates(subset="stno")
+# feature_score_results_SHAP = pd.DataFrame(
+#     0.0,
+#     index=range(unique_stations.shape[0]),
+#     columns=["stno", "east", "north"] + features + list(bfs.columns)
+# )
+# feature_score_results_SHAP.loc[:, ["stno", "east", "north"]] = (
+#     unique_stations[["stno", "east", "north"]].to_numpy()
+# )
 
-feature_score_results_SHAP_grid = pd.DataFrame(
-    0.0,
-    index=range(xgb_grid.shape[0]),
-    columns=["east", "north"] + features + list(bfs.columns)
-)
-feature_score_results_SHAP_grid.loc[:, ["east", "north"]] = (
-    xgb_grid[["east", "north"]]
-)
+# feature_score_results_SHAP_grid = pd.DataFrame(
+#     0.0,
+#     index=range(xgb_grid.shape[0]),
+#     columns=["east", "north"] + features + list(bfs.columns)
+# )
+# feature_score_results_SHAP_grid.loc[:, ["east", "north"]] = (
+#     xgb_grid[["east", "north"]]
+# )
 
 
 current_period = None
@@ -133,18 +136,22 @@ for year, month, day in (
             "../Results/feature_score_results_2024_2026_GAIN.csv",
             index=False
         )
-        feature_score_results_SHAP.to_csv(
-            "../Results/feature_score_results_2024_2026_SHAP.csv",
+        feature_score_results_SHAP_avrg.to_csv(
+            "../Results/feature_score_results_2024_2026_SHAP_avrg.csv",
             index=False
         )
-        feature_score_results_SHAP_grid_avrg.to_csv(
-            "../Results/feature_score_results_2024_2026_SHAP_grid_avrg.csv",
-            index=False
-        )
-        feature_score_results_SHAP_grid.to_csv(
-            "../Results/feature_score_results_2024_2026_SHAP_grid.csv",
-            index=False
-        )
+        # feature_score_results_SHAP.to_csv(
+        #     "../Results/feature_score_results_2024_2026_SHAP.csv",
+        #     index=False
+        # )
+        # feature_score_results_SHAP_grid_avrg.to_csv(
+        #     "../Results/feature_score_results_2024_2026_SHAP_grid_avrg.csv",
+        #     index=False
+        # )
+        # feature_score_results_SHAP_grid.to_csv(
+        #     "../Results/feature_score_results_2024_2026_SHAP_grid.csv",
+        #     index=False
+        # )
         print(f"Period {current_period} finished")
         print(f"Time taken {round(time.perf_counter() - st_month, 4)} s")
         st_month = time.perf_counter()
@@ -183,73 +190,35 @@ for year, month, day in (
     # Get SHAP feature importance for stations
     explainer = shap.TreeExplainer(model)
     shap_values = explainer(Xtrain)
-
-    feature_score_results_SHAP.loc[current_date_idx, model.feature_names_in_] = [
+    feature_score_results_SHAP_avrg.loc[current_date_idx, model.feature_names_in_] = [
         shap_values.values.mean(axis=0)
     ]
 
-    # Get SHAP feature importance for grid points
-    shap_values_grid = explainer(Xtest)
-    feature_score_results_SHAP_grid_avrg.loc[current_date_idx, model.feature_names_in_] = [
-        shap_values_grid.values.mean(axis=0)
-    ]
-    feature_score_results_SHAP_grid.loc[:, model.feature_names_in_] += shap_values_grid.values
+    # feature_score_results_SHAP.loc[
+    #     feature_score_results_SHAP["stno"].isin(Xtrain.index),
+    #     model.feature_names_in_
+    # ] += shap_values.values
+
+
+    # # Get SHAP feature importance for grid points
+    # shap_values_grid = explainer(Xtest)
+    # feature_score_results_SHAP_grid_avrg.loc[current_date_idx, model.feature_names_in_] = [
+    #     shap_values_grid.values.mean(axis=0)
+    # ]
+    # feature_score_results_SHAP_grid.loc[:, model.feature_names_in_] += shap_values_grid.values
 
     print(year, month, day)
     print(f"Time taken {round(time.perf_counter() - st_day, 4)} s")
 
-    # ## Code available to check a DI plot ##
 
-    # station_feature_scores, grid_feature_scores = np.array(feature_scores_GAIN), np.array(feature_scores_GAIN)
-    # # station_feature_scores, grid_feature_scores = shap_values.values.mean(axis=0), shap_values_grid.values.mean(axis=0)
-    # # station_feature_scores, grid_feature_scores = shap_values.values, shap_values_grid.values
-
-    # # Weight training data
-    # Xtrain_weighted = Xtrain * station_feature_scores
-
-    # # Calculate DI for training data
-    # D = cdist(Xtrain_weighted, Xtrain_weighted, metric="euclidean")
-    # np.fill_diagonal(D, np.inf)
-    # trainDist_avrgmean = np.nanmean(np.where(np.isinf(D), np.nan, D))
-    # dissimilarity_index = D.min(axis=1) / trainDist_avrgmean
-
-    # # Weight grid, then calculate DI
-    # Xtest_weighted = Xtest * grid_feature_scores
-    # D_grid = cdist(Xtrain_weighted, Xtest_weighted, metric="euclidean")
-    # dissimilarity_index_grid = D_grid.min(axis=0) / trainDist_avrgmean
-
-    # # Plot
-    # xgb_grid["DI"] = dissimilarity_index_grid
-    # xgb_df["DI"] = 0
-    # base_grid_plot(
-    #     xgb_grid,
-    #     response="DI",
-    #     breaks=np.append(
-    #         np.quantile(xgb_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
-    #         xgb_grid["DI"].max()
-    #     ),
-    #     stations=xgb_df
-    # )
-
-    # plot_stations = xgb_df[["east", "north"]]
-    # plot_stations["DI"] = 0
-    # nodes_df = pd.DataFrame(np.vstack((nodes58, nodes129, nodes241)), columns = ["east", "north"])
-    # nodes_df["DI"] = 10
-    # base_grid_plot(
-    #     xgb_grid, 
-    #     response="DI", 
-    #     nbreaks=10, 
-    #     stations=pd.concat([plot_stations, nodes_df], axis=0),
-    #     fig_size=(20, 20)
-    # )
-
-    # if day == 1:
-    #     break
-
-# feature_score_results_GAIN.to_csv(
-#     "../Results/feature_score_results_2024_2026_GAIN.csv",
-#     index=False
-# )
+feature_score_results_GAIN.to_csv(
+    "../Results/feature_score_results_2024_2026_GAIN.csv",
+    index=False
+)
+feature_score_results_SHAP_avrg.to_csv(
+    "../Results/feature_score_results_2024_2026_SHAP_avrg.csv",
+    index=False
+)
 # feature_score_results_SHAP.to_csv(
 #     "../Results/feature_score_results_2024_2026_SHAP.csv",
 #     index=False
