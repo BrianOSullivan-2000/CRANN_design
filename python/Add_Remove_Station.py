@@ -93,7 +93,7 @@ stations, grid, Xtrain, Xtest = setup_data(
     xgb_df, bfs,
     xgb_grid, grid_bfs,
     features,
-    missing_threshold=0.7, scale=True
+    missing_threshold=0.4, scale=True
 )
 stations = stations[["stno", "east", "north"]]
 grid = grid[["east", "north"]]
@@ -116,6 +116,18 @@ X_weighted_SHAP_avrg, Xgrid_weighted_SHAP_avrg = weight_matrices(
     feature_scores_SHAP_avrg.mean().iloc[3:].fillna(0),
 )
 stations["DI_SHAP"], grid["DI_SHAP"], DI_avrg_SHAP = calculate_DI(X_weighted_SHAP_avrg, Xgrid_weighted_SHAP_avrg)
+
+## Calculate using balance of SHAP and GAIN
+
+feature_scores_balanced = (feature_scores_GAIN + (feature_scores_SHAP_avrg * 5)) / 2
+
+X_weighted_balanced, Xgrid_weighted_balanced = weight_matrices(
+    Xtrain, 
+    feature_scores_balanced.mean().iloc[3:].fillna(0),
+    Xtest,
+    feature_scores_balanced.mean().iloc[3:].fillna(0),
+)
+stations["DI_balanced"], grid["DI_balanced"], DI_avrg_balanced = calculate_DI(X_weighted_balanced, Xgrid_weighted_balanced)
 
 
 
@@ -149,10 +161,10 @@ def sample_new_location(new_coords, grid):
     tx = (east - east0) / 1000
     ty = (north - north0) / 1000
 
-    q11 = nearby_gridpoints[(nearby_gridpoints.east == east0) & (nearby_gridpoints.north == north0)].iloc[:, 2:]
-    q21 = nearby_gridpoints[(nearby_gridpoints.east == east1) & (nearby_gridpoints.north == north0)].iloc[:, 2:]
-    q12 = nearby_gridpoints[(nearby_gridpoints.east == east0) & (nearby_gridpoints.north == north1)].iloc[:, 2:]
-    q22 = nearby_gridpoints[(nearby_gridpoints.east == east1) & (nearby_gridpoints.north == north1)].iloc[:, 2:]
+    q11 = nearby_gridpoints[(nearby_gridpoints.east == east0) & (nearby_gridpoints.north == north0)].iloc[:, 3:]
+    q21 = nearby_gridpoints[(nearby_gridpoints.east == east1) & (nearby_gridpoints.north == north0)].iloc[:, 3:]
+    q12 = nearby_gridpoints[(nearby_gridpoints.east == east0) & (nearby_gridpoints.north == north1)].iloc[:, 3:]
+    q22 = nearby_gridpoints[(nearby_gridpoints.east == east1) & (nearby_gridpoints.north == north1)].iloc[:, 3:]
 
     interp = (
         q11.values * (1-tx)*(1-ty) +
@@ -209,61 +221,72 @@ def update_DI(station_coords, grid, DI_avrg,
 
         return DI_updated, network_info   
 
-    # else:
-    #     station_weighted = sample_new_location(
-    #         station_coords,
-    #         grid
-    #     )
-    #     if station_info is not None:
-    #         station_weighted.update(station_info)
+    else:
+        station_weighted = sample_new_location(
+            station_coords,
+            grid
+        )
+        if station_info is not None:
+            station_weighted.update(station_info)
 
-    #     dist2station = cdist(station_weighted, grid.iloc[:, 2:], metric="euclidean").reshape((grid.shape[0], ))
-    #     new_DI_values = np.minimum(
-    #         dist2station / DI_avrg,
-    #         DI_values
-    #     )
+        dist2station = cdist(station_weighted, grid.iloc[:, 3:], metric="euclidean").reshape((grid.shape[0], ))
+        DI_updated = np.minimum(
+            dist2station / DI_avrg,
+            DI_values
+        )
     
-    #     return DI_updated
+        return DI_updated
 
 
 
 # %%
-input_grid = pd.concat((grid[["east", "north", "DI_GAIN"]], Xgrid_weighted_GAIN), axis=1)
-input_grid = input_grid.rename(columns={"DI_GAIN":"DI"})
-network = pd.concat((stations[["east", "north"]], X_weighted_GAIN), axis=1)
+# input_grid = pd.concat((grid[["east", "north", "DI_GAIN"]], Xgrid_weighted_GAIN), axis=1)
+# input_grid = input_grid.rename(columns={"DI_GAIN":"DI"})
+# network = pd.concat((stations[["east", "north"]], X_weighted_GAIN), axis=1)
 
 # input_grid = pd.concat((grid[["east", "north", "DI_SHAP"]], Xgrid_weighted_SHAP_avrg), axis=1)
 # input_grid = input_grid.rename(columns={"DI_SHAP":"DI"})
 # network = pd.concat((stations[["east", "north"]], X_weighted_SHAP_avrg), axis=1)
 
-new_location = (273000, 179500)
-new_DI, new_network = update_DI(
-    new_location,
-    input_grid,
-    DI_avrg_GAIN,
-    network_info=network,
-    remove=True
-
-)
+input_grid = pd.concat((grid[["east", "north", "DI_balanced"]], Xgrid_weighted_balanced), axis=1)
+input_grid = input_grid.rename(columns={"DI_balanced":"DI"})
+network = pd.concat((stations[["east", "north"]], X_weighted_balanced), axis=1)
 
 
 # %%
-# Plot
-plot_grid = input_grid[["east", "north", "DI"]]
-plot_stations, new_plot_stations = network[["east", "north"]], new_network[["east", "north"]]
-plot_stations["DI"], new_plot_stations["new_DI"] = 0, 0
 
+## You can add a station
+new_location = (100000, 230000)
+new_DI = update_DI(
+    new_location,
+    input_grid,
+    DI_avrg_balanced,
+    network_info=network,
+    remove=False
+)
+
+plot_grid = input_grid[["east", "north", "DI"]]
+plot_stations = network[["east", "north"]]
+new_plot_stations = pd.concat(
+    [
+        plot_stations,
+        pd.DataFrame({"east": [new_location[0]], "north": [new_location[1]]})
+    ], 
+    ignore_index=True
+)
+plot_stations["DI"], new_plot_stations["new_DI"] = 0, 0
 plot_grid["new_DI"] = new_DI
 
 base_grid_plot(
-    plot_grid,
-    response="DI",
+    plot_grid, 
+    response="DI", 
     stations=plot_stations,
     breaks=np.append(
         np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
         plot_grid["DI"].max()
     ),
-    color_palette=["#76aadb", "#eeeefa", "#e23e31"]
+    color_palette=["#76aadb", "#eeeefa", "#e23e31"],
+    bias=0.5
 )
 
 
@@ -275,6 +298,55 @@ base_grid_plot(
         np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
         plot_grid["DI"].max()
     ),
-    color_palette=["#76aadb", "#eeeefa", "#e23e31"]
+    color_palette=["#76aadb", "#eeeefa", "#e23e31"],
+    bias=0.5
+)
+
+
+
+
+# %%
+
+## You can remove a station
+
+new_location = (212880, 312130)
+new_DI, new_network = update_DI(
+    new_location,
+    input_grid,
+    DI_avrg_GAIN,
+    network_info=network,
+    remove=True
+)
+
+
+plot_grid = input_grid[["east", "north", "DI"]]
+plot_stations, new_plot_stations = network[["east", "north"]], new_network[["east", "north"]]
+plot_stations["DI"], new_plot_stations["new_DI"] = 0, 0
+
+plot_grid["new_DI"] = new_DI
+
+base_grid_plot(
+    plot_grid, 
+    response="DI", 
+    stations=plot_stations,
+    breaks=np.append(
+        np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
+        plot_grid["DI"].max()
+    ),
+    color_palette=["#76aadb", "#eeeefa", "#e23e31"],
+    bias=0.5
+)
+
+
+base_grid_plot(
+    plot_grid, 
+    response="new_DI", 
+    stations=new_plot_stations,
+    breaks=np.append(
+        np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
+        plot_grid["DI"].max()
+    ),
+    color_palette=["#76aadb", "#eeeefa", "#e23e31"],
+    bias=0.5
 )
 

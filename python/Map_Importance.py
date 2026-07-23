@@ -9,9 +9,9 @@ from utilities import base_grid_plot
 from scipy.spatial.distance import cdist
 
 
-feature_scores_GAIN = pd.read_csv("../Results/feature_score_results_2024_2026_GAIN.csv")
+feature_scores_GAIN = pd.read_csv("../Results/feature_score_results_2024_2026_GAIN_full.csv")
 # feature_scores_SHAP = pd.read_csv("../Results/feature_score_results_2024_2026_SHAP.csv")
-feature_scores_SHAP_avrg = pd.read_csv("../Results/feature_score_results_2024_2026_SHAP_avrg.csv")
+feature_scores_SHAP_avrg = pd.read_csv("../Results/feature_score_results_2024_2026_SHAP_avrg_full.csv")
 # feature_scores_SHAP_grid_avrg = pd.read_csv("../Results/feature_score_results_2024_2026_SHAP_grid_avrg.csv")
 # feature_scores_SHAP_grid = pd.read_csv("../Results/feature_score_results_2024_2026_SHAP_grid.csv")
 

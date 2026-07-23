@@ -40,9 +40,9 @@ for year, month, day in (
 
     param = {
         "max_depth": 6,
-        "eta": 0.1, 
+        "eta": 0.2, 
         "objective": "reg:squarederror",
-        "subsample": 0.35,
+        "subsample": 0.2,
         "colsample_bytree": 0.05,
         "lambda": 100,
         # "num_parallel_tree": 3,
@@ -69,5 +69,5 @@ for year, month, day in (
                 ymin = 0, ymax = np.maximum(2, predicted_values.max()),
                 nbreaks = 20,
                 
-                save_file = f"../Figures/daily_rain_provisional/predicted_log1p/python/XGB_{year}_{month}_{day}_no_buffer_plus.png")
+                save_file = f"../Figures/daily_rain_provisional/predicted_log1p/python/XGB_{year}_{month}_{day}_full.png")
     print(f"Day {day} finished in {round(time.perf_counter() - st, 4)} s")

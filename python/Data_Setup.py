@@ -23,6 +23,7 @@ WHERE year BETWEEN {start_year} AND {end_year}
 """
 
 rain_data_raw = read_from_sol(sql_query)
+# rain_data_raw = pd.read_csv("../Data/manual_rainfall_2024-2025.csv")
 
 # %%
 
@@ -53,6 +54,11 @@ rain_data = (
     [["stno", "east", "north", "elev", "year", "month", "day", "rainfall"]]
     .merge(stations, on="stno", how="left", suffixes=("", ".y"))
 )
+# rain_data = (
+#     rain_data_raw
+#     [["stno", "year", "month", "day", "rainfall"]]
+#     .merge(stations, on="stno", how="left", suffixes=("", ".y"))
+# )
 rain_data = rain_data.loc[:, ~rain_data.columns.str.endswith(".y")]
 rain_data = (
     rain_data

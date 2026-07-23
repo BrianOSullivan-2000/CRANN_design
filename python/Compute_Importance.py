@@ -56,9 +56,9 @@ def fit_xgb_model(
         y,
         param={
             "max_depth": 6,
-            "eta": 0.1,
+            "eta": 0.2,
             "objective": "reg:squarederror",
-            "subsample": 0.35,
+            "subsample": 0.2,
             "colsample_bytree": 0.05,
             "lambda": 100,
         },
@@ -83,6 +83,8 @@ def fit_xgb_model(
 
     return model, predicted_values
 
+
+# %% 
 
 # Dataframe where we save feature scores for GAIN and SHAP averages
 feature_score_results_GAIN = pd.DataFrame(
@@ -133,11 +135,11 @@ for year, month, day in (
     period = (year, month)
     if current_period is not None and period != current_period:
         feature_score_results_GAIN.to_csv(
-            "../Results/feature_score_results_2024_2026_GAIN.csv",
+            "../Results/feature_score_results_2024_2026_GAIN_full.csv",
             index=False
         )
         feature_score_results_SHAP_avrg.to_csv(
-            "../Results/feature_score_results_2024_2026_SHAP_avrg.csv",
+            "../Results/feature_score_results_2024_2026_SHAP_avrg_full.csv",
             index=False
         )
         # feature_score_results_SHAP.to_csv(
@@ -210,13 +212,12 @@ for year, month, day in (
     print(year, month, day)
     print(f"Time taken {round(time.perf_counter() - st_day, 4)} s")
 
-
 feature_score_results_GAIN.to_csv(
-    "../Results/feature_score_results_2024_2026_GAIN.csv",
+    "../Results/feature_score_results_2024_2026_GAIN_full.csv",
     index=False
 )
 feature_score_results_SHAP_avrg.to_csv(
-    "../Results/feature_score_results_2024_2026_SHAP_avrg.csv",
+    "../Results/feature_score_results_2024_2026_SHAP_avrg_full.csv",
     index=False
 )
 # feature_score_results_SHAP.to_csv(
