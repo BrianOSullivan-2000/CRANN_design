@@ -15,7 +15,6 @@ feature_scores_SHAP_avrg = pd.read_csv("../Results/feature_score_results_2024_20
 # feature_scores_SHAP_grid_avrg = pd.read_csv("../Results/feature_score_results_2024_2026_SHAP_grid_avrg.csv")
 # feature_scores_SHAP_grid = pd.read_csv("../Results/feature_score_results_2024_2026_SHAP_grid.csv")
 
-
 def setup_data(df, bfs,
                grid, grid_bfs,
                features,
@@ -151,41 +150,26 @@ base_grid_plot(
 )
 
 
-# ## Calculate according to local SHAP values
 
-# fSHAP = feature_scores_SHAP
-# fSHAP.iloc[:, 3:]  = fSHAP.iloc[:, 3:] / stno_counts["stno_count"].to_numpy()[:, None]
-# fSHAP = fSHAP[fSHAP["stno"].isin(plot_stations["stno"].unique())]
+# ## Can we take the average between GAIN and SHAP
+# feature_scores_balanced = (feature_scores_GAIN + (feature_scores_SHAP_avrg * 10))/2
 
-# fSHAP_grid = feature_scores_SHAP_grid
-# fSHAP_grid.iloc[:, 2:] = fSHAP_grid.iloc[:, 2:] / unique_dates.nunique()
-
-# X_weighted_SHAP, Xgrid_weighted_SHAP = weight_matrices(
+# X_weighted_balanced, Xgrid_weighted_balanced = weight_matrices(
 #     Xtrain, 
-#     fSHAP.iloc[:, 3:].to_numpy(),
+#     feature_scores_balanced.mean().iloc[3:].fillna(0),
 #     Xtest,
-#     fSHAP_grid.iloc[:, 2:].to_numpy()
+#     feature_scores_balanced.mean().iloc[3:].fillna(0),
 # )
 
-# plot_stations["DI_SHAP"], plot_grid["DI_SHAP"] = calculate_DI(X_weighted_SHAP, Xgrid_weighted_SHAP)
-# plot_stations["DI_SHAP"] = 0
+# plot_stations["DI_avrg"], plot_grid["DI_avrg"] = calculate_DI(X_weighted_balanced, Xgrid_weighted_balanced)
+# plot_stations["DI_avrg"] = 0
 # base_grid_plot(
 #     plot_grid,
-#     response="DI_SHAP",
+#     response="DI_avrg",
 #     breaks=np.append(
-#         np.quantile(plot_grid["DI_SHAP"].dropna(), np.linspace(0, 0.99, 21)),
-#         plot_grid["DI_SHAP"].max()
+#         np.quantile(plot_grid["DI_avrg"].dropna(), np.linspace(0, 0.99, 21)),
+#         plot_grid["DI_avrg"].max()
 #     ),
 #     stations=plot_stations,
 #     bias=0.5
-# )
-
-# nodes_df = pd.DataFrame(np.vstack((nodes58, nodes129, nodes241)), columns = ["east", "north"])
-# nodes_df["DI"] = 10
-# base_grid_plot(
-#     xgb_grid, 
-#     response="DI", 
-#     nbreaks=10, 
-#     stations=pd.concat([plot_stations, nodes_df], axis=0),
-#     fig_size=(20, 20)
 # )

@@ -6,12 +6,31 @@ from utilities import add_basis_functions
 from Data_Setup import island_outline, grid, rain_data
 from scipy.spatial import cKDTree
 
+
 nodes58 = make_mesh(island_outline, grid, a = 0.1, q = 30, 
-                    buffer = 6000, simplify = 10000, plot = False)
+                    buffer = 0, simplify = 10000, plot = False)
 nodes129 = make_mesh(island_outline, grid, a = 0.033, q = 30, 
-                     buffer = 8000, simplify = 10000, plot = False)
+                     buffer = 500, simplify = 10000, plot = False)
 nodes241 = make_mesh(island_outline, grid, a = 0.015, q = 30, 
-                     buffer = 10000, simplify = 10000, plot = False)
+                     buffer = 1000, simplify = 10000, plot = False)
+
+## Explored adding buffer
+# nodes58 = make_mesh(island_outline, grid, a = 0.1, q = 30, 
+#                     buffer = 6000, simplify = 10000, plot = False)
+# nodes129 = make_mesh(island_outline, grid, a = 0.033, q = 30, 
+#                      buffer = 8000, simplify = 10000, plot = False)
+# nodes241 = make_mesh(island_outline, grid, a = 0.015, q = 30, 
+#                      buffer = 10000, simplify = 10000, plot = False)
+
+## Explored adding negative buffer
+# nodes58 = make_mesh(island_outline, grid, a = 0.1, q = 30, 
+#                     buffer = -20000, simplify = 10000, plot = False)
+# nodes129 = make_mesh(island_outline, grid, a = 0.033, q = 30, 
+#                      buffer = -10000, simplify = 10000, plot = False)
+# nodes241 = make_mesh(island_outline, grid, a = 0.015, q = 30, 
+#                      buffer = 1000, simplify = 10000, plot = False)
+
+
 
 # Remove nodes from fine meshes that are too close to primary nodes (4km)
 threshold = 4000
