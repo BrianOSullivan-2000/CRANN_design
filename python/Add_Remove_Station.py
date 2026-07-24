@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 from Basis_Function_Setup import bfs, grid_bfs, xgb_df, xgb_grid
 from Data_Setup import LTAs
-from utilities import base_grid_plot, calculate_DI, update_DI, weight_matrices
+from utilities import base_grid_plot, calculate_DI, update_DI, weight_matrices, change_projection
 
 # %%
 
@@ -70,7 +70,7 @@ stations, grid, Xtrain, Xtest = setup_data(
     xgb_df, bfs,
     xgb_grid, grid_bfs,
     features,
-    missing_threshold=0.4, scale=True
+    missing_threshold=0.7, scale=True
 )
 stations = stations[["stno", "east", "north"]]
 grid = grid[["east", "north"]]
@@ -126,8 +126,8 @@ network = pd.concat((stations[["east", "north"]], X_weighted_balanced), axis=1)
 ## You can add a station
 
 ## Monaghan WWTP
-new_location = (100000, 230000)
-new_DI = update_DI(
+new_location = change_projection((-6.957962, 54.24831))
+new_DI, new_network, grid_update_idx = update_DI(
     new_location,
     input_grid,
     DI_avrg_balanced,
@@ -157,7 +157,7 @@ base_grid_plot(
     ),
     color_palette=["#76aadb", "#eeeefa", "#e23e31"],
     bias=0.5,
-    bbox=[75000, 125000, 200000, 250000]
+    bbox=[230000, 300000, 300000, 370000]
 )
 
 
@@ -171,7 +171,21 @@ base_grid_plot(
     ),
     color_palette=["#76aadb", "#eeeefa", "#e23e31"],
     bias=0.5,
-    bbox=[75000, 125000, 200000, 250000]
+    bbox=[230000, 300000, 300000, 370000]
+)
+
+base_grid_plot(
+    plot_grid.iloc[grid_update_idx, :], 
+    response="new_DI", 
+    stations=new_plot_stations,
+    breaks=np.append(
+        np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
+        plot_grid["DI"].max()
+    ),
+    color_palette=["#76aadb", "#eeeefa", "#e23e31"],
+    bias=0.5,
+    bbox=[230000, 300000, 300000, 370000],
+    background=plot_grid
 )
 
 
@@ -180,12 +194,12 @@ base_grid_plot(
 # %%
 
 ## You can remove a station
-
+## There's already a station in Monaghan, let's remove it
 new_location = (266145, 333415)
-new_DI, new_network = update_DI(
+new_DI, new_network, grid_update_idx = update_DI(
     new_location,
     input_grid,
-    DI_avrg_GAIN,
+    DI_avrg_balanced,
     network_info=network,
     remove=True
 )
@@ -194,7 +208,6 @@ new_DI, new_network = update_DI(
 plot_grid = input_grid[["east", "north", "DI"]]
 plot_stations, new_plot_stations = network[["east", "north"]], new_network[["east", "north"]]
 plot_stations["DI"], new_plot_stations["new_DI"] = 0, 0
-
 plot_grid["new_DI"] = new_DI
 
 base_grid_plot(
@@ -207,7 +220,7 @@ base_grid_plot(
     ),
     color_palette=["#76aadb", "#eeeefa", "#e23e31"],
     bias=0.5,
-    bbox=[200000, 300000, 300000, 400000]
+    bbox=[230000, 300000, 300000, 370000]
 )
 
 
@@ -221,5 +234,18 @@ base_grid_plot(
     ),
     color_palette=["#76aadb", "#eeeefa", "#e23e31"],
     bias=0.5,
-    bbox=[200000, 300000, 300000, 400000]
+    bbox=[230000, 300000, 300000, 370000]
+)
+
+base_grid_plot(
+    plot_grid.iloc[grid_update_idx, :], 
+    response="new_DI", 
+    stations=new_plot_stations,
+    breaks=np.append(
+        np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
+        plot_grid["DI"].max()
+    ),
+    color_palette=["#76aadb", "#eeeefa", "#e23e31"],
+    bias=0.5,
+    bbox=[230000, 300000, 300000, 370000]
 )

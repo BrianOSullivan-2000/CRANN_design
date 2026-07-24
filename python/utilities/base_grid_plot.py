@@ -1,11 +1,14 @@
 
-import numpy as np
-import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
+import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib.ticker import MaxNLocator
 
+
 def base_grid_plot(grid, stations=None,
-                   response="y", bbox = None,
+                   response="y", bbox=None, 
+
+                   background=None, background_stations=None,
                    
                    title="", legend_title="",
                    color_palette=["#ffffd9", "#1d91c0", "#081d58"], bias = 1,
@@ -56,6 +59,49 @@ def base_grid_plot(grid, stations=None,
     if ax is None:
         fig, ax = plt.subplots(figsize=fig_size)
         new_plot = True
+
+    ## Can add a background
+    if background is not None:
+
+        bg_east = np.sort(background["east"].unique())
+        bg_north = np.sort(background["north"].unique())
+
+        bg_extent = (
+            bg_east.min(),
+            bg_east.max(),
+            bg_north.min(),
+            bg_north.max()
+        )
+
+        bg_raster = (
+            background.assign(_bg=1)
+            .pivot(index="north", columns="east", values="_bg")
+            .reindex(index=bg_north, columns=bg_east)
+            .values
+        )
+
+        bg_raster = np.flipud(bg_raster)
+
+
+        ax.imshow(
+            bg_raster,
+            extent=bg_extent,
+            cmap=mcolors.ListedColormap(["lightgrey"]),
+            zorder=0
+        )
+
+    if background_stations is not None:
+        ax.scatter(
+            background_stations["east"],
+            background_stations["north"],
+            s=50,
+            c="lightgrey",
+            edgecolors="black",
+            linewidth=0.5,
+            alpha=0.5,
+            zorder=1
+        )
+
 
     img = ax.imshow(
         raster,

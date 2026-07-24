@@ -105,16 +105,15 @@ def update_DI(station_coords, grid, DI_avrg,
 
         # If DI for one station matches current grid DI, we'll need to update that idx
         grid_update_idx = np.where(np.isclose(DI_values, station_grid_DI.reshape(DI_values.shape)))[0]
-        DI_updated = DI_values
 
         new_Dists = cdist(
             network_info.iloc[:, 2:],
             grid.iloc[grid_update_idx, 3:],
         ) / DI_avrg
         new_DI_values = new_Dists.min(axis=0)
-        DI_updated[grid_update_idx] = new_DI_values
+        DI_values[grid_update_idx] = new_DI_values
 
-        return DI_updated, network_info   
+        return DI_values, network_info, grid_update_idx 
 
     else:
         station_weighted = sample_new_location(
@@ -124,10 +123,16 @@ def update_DI(station_coords, grid, DI_avrg,
         if station_info is not None:
             station_weighted.update(station_info)
 
-        dist2station = cdist(station_weighted, grid.iloc[:, 3:], metric="euclidean").reshape((grid.shape[0], ))
-        DI_updated = np.minimum(
-            dist2station / DI_avrg,
-            DI_values
-        )
-    
-        return DI_updated
+        station_grid_DI = cdist(
+            station_weighted, 
+            grid.iloc[:, 3:], 
+            metric="euclidean"
+        ).reshape((grid.shape[0], )) / DI_avrg
+
+        grid_update_idx = station_grid_DI < DI_values
+        DI_values[grid_update_idx] = station_grid_DI[grid_update_idx]
+
+        network_info = pd.concat([network_info, station_weighted])
+        network_info.iloc[network_info.shape[0]-1, 0:2] = station_coords
+        
+        return DI_values, network_info, grid_update_idx
