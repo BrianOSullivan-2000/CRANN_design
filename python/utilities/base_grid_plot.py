@@ -11,13 +11,16 @@ def base_grid_plot(grid, stations=None,
                    background=None, background_stations=None,
                    
                    title="", legend_title="",
-                   color_palette=["#ffffd9", "#1d91c0", "#081d58"], bias = 1,
+                   color_palette=None, bias = 1,
                    breaks=None, nbreaks=10, ymin=None, ymax=None,
 
                    fig_size=(12, 12), save_file=None, ax=None):
 
     ## Make the raster
 
+    if color_palette is None:
+        color_palette = ["#ffffd9", "#1d91c0", "#081d58"]
+    
     east_coords = np.sort(grid["east"].unique())
     north_coords = np.sort(grid["north"].unique())
 
@@ -57,7 +60,7 @@ def base_grid_plot(grid, stations=None,
 
     new_plot = False
     if ax is None:
-        fig, ax = plt.subplots(figsize=fig_size)
+        _fig, ax = plt.subplots(figsize=fig_size)
         new_plot = True
 
     ## Can add a background
