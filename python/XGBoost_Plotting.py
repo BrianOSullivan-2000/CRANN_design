@@ -1,9 +1,9 @@
 # %% 
 import time
-import pandas as pd
-import numpy as np
-import xgboost as xgb
 
+import numpy as np
+import pandas as pd
+import xgboost as xgb
 from Basis_Function_Setup import bfs, grid_bfs, xgb_df, xgb_grid
 from utilities import base_grid_plot
 

@@ -10,11 +10,15 @@ def base_grid_plot(grid, stations=None,
 
                    background=None, background_stations=None,
                    
-                   title="", legend_title="",
+                   title="", title_size=10,
+                   legend_title="", legend_title_size=10,
+
                    color_palette=None, bias = 1,
                    breaks=None, nbreaks=10, ymin=None, ymax=None,
 
-                   fig_size=(12, 12), save_file=None, ax=None):
+                   fig_size=(12, 12), save_file=None, ax=None,
+
+                   include_cbar=True, include_axis=True):
 
     ## Make the raster
 
@@ -125,16 +129,22 @@ def base_grid_plot(grid, stations=None,
             linewidth=0.5,
             zorder=10
         )
-    cbar = plt.colorbar(img, ax=ax, ticks=breaks)
+
+    if include_cbar:
+        cbar = plt.colorbar(img, ax=ax, ticks=breaks)
+        cbar.set_label(legend_title, fontsize=legend_title_size)
 
     if bbox is not None:
         ax.set_xlim((bbox[0], bbox[1]))
         ax.set_ylim((bbox[2], bbox[3]))
 
-    ax.set_title(title)
-    cbar.set_label(legend_title)
-    ax.set_xlabel("Easting (m)")
-    ax.set_ylabel("Northing (m)")
+    ax.set_title(title, fontsize=title_size)
+
+    if include_axis:
+        ax.set_xlabel("Easting (m)")
+        ax.set_ylabel("Northing (m)")
+    else:
+        ax.axis("off")
 
     if save_file is not None:
         plt.savefig(save_file, dpi=300, bbox_inches="tight")
