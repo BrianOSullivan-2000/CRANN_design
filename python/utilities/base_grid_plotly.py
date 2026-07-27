@@ -1,19 +1,24 @@
 
+import matplotlib.colors as mcolors
 import numpy as np
 import plotly.graph_objects as go
-import matplotlib.colors as mcolors
+from matplotlib.ticker import MaxNLocator
+
 
 def base_grid_plotly(grid, stations=None,
+                     station_hover_cols=None,
                      response="y", bbox = None,
                      
                      title="", legend_title="",
-                     color_palette=["#ffffd9", "#1d91c0", "#081d58"], bias = 1,
+                     color_palette=None, bias = 1,
                      
-                     nbreaks=10, ymin=None, ymax=None,
+                     nbreaks=10, breaks=None, ymin=None, ymax=None,
                      fig_size=(12, 12), save_file=None, ax=None):
 
     ## Make the raster
 
+    if color_palette is None:
+        color_palette = ["#ffffd9", "#1d91c0", "#081d58"]
     east_coords = np.sort(grid["east"].unique())
     north_coords = np.sort(grid["north"].unique())
 
@@ -24,27 +29,37 @@ def base_grid_plotly(grid, stations=None,
     )
 
     ## Set up color scheme
-    if ymin is None:
-        ymin = grid[response].min(skipna=True)
-    if ymax is None:
-        ymax = grid[response].max(skipna=True)
+    if breaks is None:
+        if ymin is None:
+            ymin = grid[response].min(skipna=True)
+        if ymax is None:
+            ymax = grid[response].max(skipna=True)
 
-    breaks = np.linspace(ymin, ymax, nbreaks + 1)
+        locator = MaxNLocator(nbins=nbreaks)
+        breaks = locator.tick_values(ymin, ymax)
+    else:
+        breaks = np.asarray(breaks)
+
+    ymin = breaks[0]
+    ymax = breaks[-1]
 
     custom_cmap = mcolors.LinearSegmentedColormap.from_list(
         "custom_palette",
         color_palette
     )
 
+    color_breaks = np.linspace(0, 1, len(breaks) - 1) ** (1 / bias)
     bin_colors = [
-        mcolors.to_hex(custom_cmap(i / (nbreaks - 1)))
-        for i in range(nbreaks)
+        mcolors.to_hex(custom_cmap(x))
+        for x in color_breaks
     ]
 
     colorscale = []
+
     for i, colour in enumerate(bin_colors):
-        start = i / nbreaks
-        end = (i + 1) / nbreaks
+        start = (breaks[i] - ymin) / (ymax - ymin)
+        end   = (breaks[i + 1] - ymin) / (ymax - ymin)
+
         colorscale.append([start, colour])
         colorscale.append([end, colour])
 
@@ -58,10 +73,24 @@ def base_grid_plotly(grid, stations=None,
             colorscale=colorscale,
             zmin=ymin,
             zmax=ymax,
-            colorbar=dict(title=legend_title),
             hoverongaps=False,
         )
     )
+
+    hovertemplate = (
+    "East: %{x}<br>"
+    "North: %{y}<br>"
+    )
+
+    customdata = None
+
+    if station_hover_cols is not None:
+        customdata = stations[station_hover_cols].to_numpy()
+
+        for i, col in enumerate(station_hover_cols):
+            hovertemplate += f"{col}: %{{customdata[{i}]}}<br>"
+
+    hovertemplate += "<extra></extra>"
 
     if stations is not None:
         fig.add_trace(
@@ -69,20 +98,17 @@ def base_grid_plotly(grid, stations=None,
                 x=stations["east"],
                 y=stations["north"],
                 mode="markers",
-                marker=dict(
-                    color=stations[response],
-                    colorscale=colorscale,
-                    size=8,
-                    line=dict(color="black", width=1),
-                    showscale=False,
-                    cmin=ymin,
-                    cmax=ymax
-                ),
-                hovertemplate=(
-                    "East: %{x}<br>"
-                    "North: %{y}<br>"
-                    f"{response}: %{{marker.color}}<extra></extra>"
-                )
+                marker={
+                    "color": stations[response],
+                    "colorscale": colorscale,
+                    "size": 8,
+                    "line": {"color": "black", "width": 1},
+                    "showscale": False,
+                    "cmin": ymin,
+                    "cmax": ymax
+                },
+                customdata=customdata,
+                hovertemplate=hovertemplate,
             )
         )
         
@@ -105,4 +131,7 @@ def base_grid_plotly(grid, stations=None,
 
     fig.show()
 
+    if save_file is not None:
+        fig.write_html(save_file)
+        
     return fig

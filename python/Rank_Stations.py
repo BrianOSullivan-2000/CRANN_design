@@ -2,11 +2,7 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from utilities import (
-    base_grid_plot,
-    change_projection,
-    update_DI,
-)
+from utilities import base_grid_plot, change_projection, update_DI
 
 input_grid = pd.read_csv("../Results/staging_area/input_grid.csv")
 network = pd.read_csv("../Results/staging_area/network.csv")
@@ -16,85 +12,108 @@ DI_avrg_balanced = DI_avrgs.iloc[2, 1]
 
 # %%
 
-# Load in candidate station locations
-FFD_stations = pd.read_excel("../Data/FFD Locations.xlsx", sheet_name="Requested FFD locations")
-FFD_coords = change_projection(FFD_stations[["Longitude", "Latitude"]].to_numpy())
+# This function is for one pass (check all stations and find which one improves grid the most)
+def check_all_stations(coords, input_grid, DI_avrg, network_info):
 
-FFD_stations["DI_score"] = 0.0
+    # Save scores to here
+    DI_scores = np.zeros(coords.shape[0])
 
-for i in range(FFD_coords.shape[0]):
+    # Track which stations have no overlap (i.e. we could add 1st, 2nd, 3rd stations simultaneously)
+    updated_grids_idx = np.full((input_grid.shape[0], coords.shape[0]), False)
 
-    new_station_loc = FFD_coords[i, :]
+    # Loop through each possible location
+    for i in range(coords.shape[0]):
 
-    new_DI, _new_network, _grid_update_idx = update_DI(
-        new_station_loc,
-        input_grid,
-        DI_avrg_balanced,
-        network_info=network,
-        remove=False
-    )
+        # Add station and get DI improvement + idx of improved grid points
+        new_DI, _new_network, updated_grid_idx = update_DI(
+            coords[i, :],
+            input_grid,
+            DI_avrg,
+            network_info=network_info,
+            remove=False
+        )
+        DI_scores[i] = new_DI.sum()
+        updated_grids_idx[:, i] = updated_grid_idx
 
-    FFD_stations.loc[i, "DI_score"] = new_DI.mean()
+    rankings = DI_scores.argsort()
+    updated_grids_idx = updated_grids_idx[:, rankings]
+    updated_grids_idx = updated_grids_idx.astype(int)
 
-    print(f"Finished station {FFD_stations.loc[i, "Address"]}")
+    for j in range(1, updated_grids_idx.shape[1]):
+        if np.any(updated_grids_idx[:, j][:, None] & updated_grids_idx[:, :j]):
+            first_overlap_col = j
+            break
+        else:
+            first_overlap_col = None
+
+    return rankings, first_overlap_col
 
 
 
 # %%
 
-## Checking with maps
+# Load in stations requested by FFD
+FFD_stations = pd.read_excel("../Data/FFD Locations.xlsx", sheet_name="Requested FFD locations")
+FFD_coords = change_projection(FFD_stations[["Longitude", "Latitude"]].to_numpy())
+FFD_stations["Rank"] = 0
 
-# best_station = FFD_stations.sort_values("DI_score").iloc[0, :]
-# new_location = tuple(
-#     change_projection(best_station[["Longitude", "Latitude"]].to_numpy().reshape(1, 2)).squeeze()
-# )
+updated_grid = input_grid.copy()
+updated_network = network.copy()
+updated_idx = np.array([i for i in range(FFD_coords.shape[0])])
+remaining_coords = FFD_coords
+station_count = 0
 
-Turlough_Hill = (-6.396487972031641, 53.040593156892825)
-Powerscourt = (-6.1861180297735805, 53.187271960750635)
-Glencree = (-6.248259127365747, 53.209738811812294)
-Monaghan_WWTP = (-6.957962, 54.24831)
-new_location = change_projection(Turlough_Hill)
+while updated_idx.shape[0] > 0:
 
-new_DI, new_network, grid_update_idx = update_DI(
-    new_location,
+    rankings, first_overlap_col = check_all_stations(
+        remaining_coords,
+        updated_grid,
+        DI_avrg_balanced,
+        updated_network
+    )
+
+    if first_overlap_col is None:
+        first_overlap_col = remaining_coords.shape[0]
+
+    FFD_stations.loc[updated_idx[rankings[0:first_overlap_col]], "Rank"] = station_count + np.arange(1, first_overlap_col+1)
+
+    new_DI, new_network, _grid_update_idx = update_DI(
+        remaining_coords[rankings[0:first_overlap_col], :],
+        updated_grid,
+        DI_avrg_balanced,
+        network_info=updated_network
+    )
+
+    updated_grid["DI"] = new_DI
+    updated_network = new_network
+    remaining_coords = np.delete(remaining_coords, rankings[0:first_overlap_col], axis=0)
+    updated_idx = np.delete(updated_idx, rankings[0:first_overlap_col])
+    station_count = station_count + first_overlap_col
+
+    print(remaining_coords.shape)
+
+
+
+# %%
+
+plot_grid = input_grid.copy()
+
+new_DI, new_network, _ = update_DI(
+    FFD_coords,
     input_grid,
     DI_avrg_balanced,
-    network_info=network,
-    remove=False
+    network_info=network
 )
 
-plot_grid = input_grid[["east", "north", "DI"]]
-plot_stations = network[["east", "north"]]
-new_plot_stations = pd.concat(
-    [
-        plot_stations,
-        pd.DataFrame({"east": [new_location[0]], "north": [new_location[1]]})
-    ], 
-    ignore_index=True
-)
+# %%
 
-plot_stations["DI"], new_plot_stations["new_DI"] = 0, 0
-plot_grid["new_DI"] = new_DI
-
-
-bbox = [260000, 340000, 160000, 250000]
-
-plot_grid = plot_grid.iloc[
-    (plot_grid["east"] >= bbox[0]) &
-    (plot_grid["east"] <= bbox[1]) &
-    (plot_grid["north"] >= bbox[2]) &
-    (plot_grid["north"] <= bbox[3])
-]
-
-total_DI = plot_grid["DI"].sum()
-total_new_DI = plot_grid["new_DI"].sum()
-perc_improvement = (total_DI - total_new_DI) * 100 / total_DI
-
-
+plot_stations = network.copy()
+plot_stations["DI"] = 0
+plot_stations["new_DI"] = 0
 
 base_grid_plot(
-    plot_grid, 
-    response="DI", 
+    plot_grid,
+    response="DI",
     stations=plot_stations,
     breaks=np.append(
         np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
@@ -102,37 +121,369 @@ base_grid_plot(
     ),
     color_palette=["#76aadb", "#eeeefa", "#e23e31"],
     bias=0.5,
-    title=f"Total DI - {total_DI:.1f}",
-    bbox=bbox,
-    include_axis=False, include_cbar=False,
-    title_size=15
+    include_cbar=False,
+    include_axis=False
 )
 
-fig, ax = plt.subplots(figsize=((12, 12)))
+_fig, ax = plt.subplots(figsize=(12, 12))
 
-ax1 = base_grid_plot(
-    plot_grid, 
+plot_grid["new_DI"] = new_DI
+new_network["new_DI"] = 0
+
+ax_base = base_grid_plot(
+    plot_grid,
     ax=ax,
-    response="new_DI", 
-    stations=new_plot_stations,
+    response="new_DI",
+    stations=plot_stations,
     breaks=np.append(
         np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
         plot_grid["DI"].max()
     ),
     color_palette=["#76aadb", "#eeeefa", "#e23e31"],
     bias=0.5,
-    title=f"Turlough Hill    Total DI - {total_new_DI:.1f} ({perc_improvement:.2f}% Improvement)",
-    bbox=bbox,
-    include_axis=False, include_cbar=False,
-    title_size=15
+    include_cbar=False,
+    include_axis=False
 )
 
-ax.scatter(
-    new_location[0], 
-    new_location[1], 
-    color="gold",
+ax_base.scatter(
+    FFD_coords[:, 0],
+    FFD_coords[:, 1],
     marker="*",
+    color="gold",
+    s=100,
     edgecolors="black",
-    s=300,
+    zorder=50
+)
+
+for x, y, label in zip(
+    FFD_coords[:, 0],
+    FFD_coords[:, 1],
+    FFD_stations["Rank"].values
+):
+    ax_base.text(
+        x + 5000,
+        y + 2000,
+        str(label),
+        fontsize=8,
+        bbox={
+            "boxstyle": "round,pad=0.3",
+            "facecolor": "white",
+            "edgecolor": "black",
+            "alpha": 0.8
+        },
+        zorder=100
+    )
+
+
+# %%
+
+# Let's also rank our current network (drop each station, give a score)
+
+DI_scores = np.zeros(network.shape[0])
+
+for i in range(network.shape[0]):
+
+    new_DI, _, _ = update_DI(
+        np.array(network.loc[i, ["east", "north"]]),
+        input_grid,
+        DI_avrg_balanced,
+        network_info=network,
+        remove=True
+    )
+
+    DI_scores[i] = new_DI.sum()
+
+
+# %%
+
+plot_grid = input_grid.copy()
+
+network_ranked = network.copy()
+network_ranked = network_ranked[["east", "north"]]
+stno_info = pd.read_csv("../Results/rough/station_names.csv")
+network_ranked = network_ranked.merge(stno_info, on=["east", "north"], how="left")
+network_ranked["Rank"] = 0
+network_ranked.loc[DI_scores.argsort(), "Rank"] = np.arange(1, network_ranked.shape[0]+1)
+
+plot_stations = network.copy()
+plot_stations["DI"] = 0
+
+_fig, ax = plt.subplots(figsize=(12, 12))
+
+ax_base = base_grid_plot(
+    plot_grid,
+    ax=ax,
+    response="DI",
+    breaks=np.append(
+        np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
+        plot_grid["DI"].max()
+    ),
+    color_palette=["#76aadb", "#eeeefa", "#e23e31"],
+    bias=0.5,
+    include_cbar=False,
+    include_axis=False
+)
+
+network_ranked_coords = network_ranked[["east", "north"]].to_numpy()
+
+ax_base.scatter(
+    network_ranked_coords[:, 0],
+    network_ranked_coords[:, 1],
+    marker="*",
+    color="gold",
+    s=100,
+    edgecolors="black",
+    zorder=50
+)
+
+for x, y, label in zip(
+    network_ranked_coords[:, 0],
+    network_ranked_coords[:, 1],
+    network_ranked["Rank"].values
+):
+    ax_base.text(
+        x + 5000,
+        y + 2000,
+        str(label),
+        fontsize=8,
+        bbox={
+            "boxstyle": "round,pad=0.3",
+            "facecolor": "white",
+            "edgecolor": "black",
+            "alpha": 0.8
+        },
+        zorder=100
+    )
+
+
+# %%
+
+# Interactive plot
+from utilities import base_grid_plotly
+
+network_ranked = network.copy()
+network_ranked = network_ranked[["east", "north"]]
+stno_info = pd.read_csv("../Results/rough/station_names.csv")
+network_ranked = network_ranked.merge(stno_info, on=["east", "north"], how="left")
+network_ranked["Rank"] = 0
+network_ranked.loc[DI_scores.argsort(), "Rank"] = np.arange(1, network_ranked.shape[0]+1)
+
+plot_grid = input_grid.copy()
+
+network_ranked["DI"] = 0
+base_grid_plotly(
+    plot_grid,
+    response="DI",
+    breaks=np.append(
+        np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
+        plot_grid["DI"].max()
+    ),
+    color_palette=["#76aadb", "#eeeefa", "#e23e31"],
+    bias=0.5,
+    stations=network_ranked,
+    station_hover_cols=["stno", "location", "elev", "Rank"],
+    save_file="../Results/rough/provisional_network_DI.html"
+)
+
+# %%
+
+# Load in stations that are up for survey
+good_stations = pd.read_excel("../Data/FFD Locations.xlsx", sheet_name="Site surveys - yes category")
+good_stations = good_stations.drop([7, 109, 124, ], axis=0)
+good_coords = change_projection(good_stations[["LONGITUDE", "LATITUDE"]].to_numpy())
+
+
+new_grid = input_grid.copy()
+new_network = network.copy()
+
+for i in range(good_coords.shape[0]):
+
+    new_DI, new_network, _grid_update_idx = update_DI(
+        good_coords[i, :],
+        new_grid,
+        DI_avrg_balanced,
+        network_info=new_network
+    )
+
+    new_grid["DI"] = new_DI
+
+
+# %%
+
+plot_grid = input_grid.copy()
+plot_stations = network.copy()
+plot_stations["DI"] = 0
+plot_stations["new_DI"] = 0
+
+_fig, ax = plt.subplots(figsize=(12, 12))
+
+plot_grid["new_DI"] = new_grid["DI"]
+new_network["new_DI"] = 0
+
+ax_base = base_grid_plot(
+    plot_grid,
+    ax=ax,
+    response="new_DI",
+    stations=plot_stations,
+    breaks=np.append(
+        np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
+        plot_grid["DI"].max()
+    ),
+    color_palette=["#76aadb", "#eeeefa", "#e23e31"],
+    bias=0.5,
+    include_cbar=False,
+    include_axis=False
+)
+
+ax_base.scatter(
+    good_coords[:, 0],
+    good_coords[:, 1],
+    marker="^",
+    color="green",
+    s=100,
+    edgecolors="black",
+    zorder=50
+)
+
+# %%
+
+# Maybe stations
+maybe_stations = pd.read_excel("../Data/FFD Locations.xlsx", sheet_name="Maybe sites -no info")
+maybe_coords = change_projection(maybe_stations[["LONGITUDE", "LATITUDE"]].to_numpy())
+
+for i in range(maybe_coords.shape[0]):
+
+    new_DI, new_network, _grid_update_idx = update_DI(
+        maybe_coords[i, :],
+        new_grid,
+        DI_avrg_balanced,
+        network_info=new_network
+    )
+
+    new_grid["DI"] = new_DI
+
+
+# %%
+
+plot_grid = input_grid.copy()
+plot_stations = network.copy()
+plot_stations["DI"] = 0
+plot_stations["new_DI"] = 0
+
+_fig, ax = plt.subplots(figsize=(12, 12))
+
+plot_grid["new_DI"] = new_grid["DI"]
+new_network["new_DI"] = 0
+
+ax_base = base_grid_plot(
+    plot_grid,
+    ax=ax,
+    response="new_DI",
+    stations=plot_stations,
+    breaks=np.append(
+        np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
+        plot_grid["DI"].max()
+    ),
+    color_palette=["#76aadb", "#eeeefa", "#e23e31"],
+    bias=0.5,
+    include_cbar=False,
+    include_axis=False
+)
+
+ax_base.scatter(
+    good_coords[:, 0],
+    good_coords[:, 1],
+    marker="^",
+    color="green",
+    s=100,
+    edgecolors="black",
+    zorder=50
+)
+
+
+ax_base.scatter(
+    maybe_coords[:, 0],
+    maybe_coords[:, 1],
+    marker="^",
+    color="gold",
+    s=100,
+    edgecolors="black",
+    zorder=50
+)
+
+
+# %%
+
+# Maybe stations
+no_stations = pd.read_excel("../Data/FFD Locations.xlsx", sheet_name="Survey - no info")
+no_coords = change_projection(no_stations[["LONGITUDE", "LATITUDE"]].to_numpy())
+
+for i in range(no_coords.shape[0]):
+
+    new_DI, new_network, _grid_update_idx = update_DI(
+        no_coords[i, :],
+        new_grid,
+        DI_avrg_balanced,
+        network_info=new_network
+    )
+
+    new_grid["DI"] = new_DI
+
+
+# %%
+
+plot_grid = input_grid.copy()
+plot_stations = network.copy()
+plot_stations["DI"] = 0
+plot_stations["new_DI"] = 0
+
+_fig, ax = plt.subplots(figsize=(12, 12))
+
+plot_grid["new_DI"] = new_grid["DI"]
+new_network["new_DI"] = 0
+
+ax_base = base_grid_plot(
+    plot_grid,
+    ax=ax,
+    response="new_DI",
+    stations=plot_stations,
+    breaks=np.append(
+        np.quantile(plot_grid["DI"].dropna(), np.linspace(0, 0.99, 21)),
+        plot_grid["DI"].max()
+    ),
+    color_palette=["#76aadb", "#eeeefa", "#e23e31"],
+    bias=0.5,
+    include_cbar=False,
+    include_axis=False
+)
+
+ax_base.scatter(
+    good_coords[:, 0],
+    good_coords[:, 1],
+    marker="^",
+    color="green",
+    s=100,
+    edgecolors="black",
+    zorder=50
+)
+
+
+ax_base.scatter(
+    maybe_coords[:, 0],
+    maybe_coords[:, 1],
+    marker="^",
+    color="gold",
+    s=100,
+    edgecolors="black",
+    zorder=50
+)
+
+ax_base.scatter(
+    no_coords[:, 0],
+    no_coords[:, 1],
+    marker="^",
+    color="red",
+    s=100,
+    edgecolors="black",
     zorder=50
 )

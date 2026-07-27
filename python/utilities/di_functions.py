@@ -30,109 +30,145 @@ def calculate_DI(X, Xgrid=None, trainDist_avrgmean=None):
 
 
 def sample_new_location(new_coords, grid):
-    
+
+    # Reshape to (N, 2) if only one station provided
+    if new_coords.ndim == 1:
+        new_coords = new_coords[None, :]
+
     # Get nearby gridpoints
-    east, north = new_coords
-    east0, north0 = (east // 1000) * 1000, (north // 1000) * 1000
-    east1, north1 = east0 + 1000, north0 + 1000
-    nearby_gridpoints = grid[
-        grid.east.isin([east0, east1]) &
-        grid.north.isin([north0, north1])
-    ]
+    east = new_coords[:, 0]
+    north = new_coords[:, 1]
 
-    # If there are less than 4 gridpoints, we'll just use the closest one
-    if len(nearby_gridpoints) < 4:
-        dists = ((nearby_gridpoints[['east', 'north']] - new_coords)**2).sum(axis=1)**0.5
-        idx = dists.idxmin()
-        nearest_dist = dists.loc[idx]
-
-        warnings.warn(
-            f"Missing interpolation corner(s). Using nearest gridpoint instead. "
-            f"Distance to nearest gridpoint: {nearest_dist:.2f}"
-        )
-
-        return grid.loc[[idx], grid.columns[2:]]
+    east0 = (east // 1000) * 1000
+    north0 = (north // 1000) * 1000
+    east1 = east0 + 1000
+    north1 = north0 + 1000
     
-    tx = (east - east0) / 1000
-    ty = (north - north0) / 1000
+    lookup = grid.set_index(["east", "north"])
 
-    q11 = nearby_gridpoints[(nearby_gridpoints.east == east0) & (nearby_gridpoints.north == north0)].iloc[:, 3:]
-    q21 = nearby_gridpoints[(nearby_gridpoints.east == east1) & (nearby_gridpoints.north == north0)].iloc[:, 3:]
-    q12 = nearby_gridpoints[(nearby_gridpoints.east == east0) & (nearby_gridpoints.north == north1)].iloc[:, 3:]
-    q22 = nearby_gridpoints[(nearby_gridpoints.east == east1) & (nearby_gridpoints.north == north1)].iloc[:, 3:]
+    idx11 = pd.MultiIndex.from_arrays([east0, north0])
+    idx21 = pd.MultiIndex.from_arrays([east1, north0])
+    idx12 = pd.MultiIndex.from_arrays([east0, north1])
+    idx22 = pd.MultiIndex.from_arrays([east1, north1])
 
-    interp = (
-        q11.values * (1-tx)*(1-ty) +
-        q21.values * tx*(1-ty) +
-        q12.values * (1-tx)*ty +
-        q22.values * tx*ty
+    q11 = lookup.reindex(idx11)
+    q21 = lookup.reindex(idx21)
+    q12 = lookup.reindex(idx12)
+    q22 = lookup.reindex(idx22)
+
+    # Detect stations with missing interpolation corners
+    missing = (
+        np.isnan(q11.values).any(axis=1)
+        | np.isnan(q21.values).any(axis=1)
+        | np.isnan(q12.values).any(axis=1)
+        | np.isnan(q22.values).any(axis=1)
     )
 
-    return pd.DataFrame(interp, columns=q11.columns)
+    tx = ((east - east0) / 1000)[:, None]
+    ty = ((north - north0) / 1000)[:, None]
+
+    interp = (
+        q11.values * (1 - tx) * (1 - ty)
+        + q21.values * tx * (1 - ty)
+        + q12.values * (1 - tx) * ty
+        + q22.values * tx * ty
+    )
+    result = pd.DataFrame(interp, columns=q11.columns)
+
+    # If there are less than 4 gridpoints, we'll just use the closest one
+    if missing.any():
+
+        warnings.warn(
+            f"{missing.sum()} location(s) missing interpolation corners; "
+            "using nearest gridpoint instead."
+        )
+
+        grid_xy = grid[["east", "north"]].to_numpy()
+
+        for i in np.where(missing)[0]:
+            dists = np.sum((grid_xy - new_coords[i])**2, axis=1)
+            nearest = np.argmin(dists)
+            result.iloc[i] = grid.iloc[nearest, 2:].values
+
+    return result
 
 
 def update_DI(station_coords, grid, DI_avrg,
               station_info=None, network_info=None, remove=False):
 
+    # Reshape to (N, 2) if only one station provided
+    if station_coords.ndim == 1:
+        station_coords = station_coords[None, :]
+
     # First just get old DI values
     DI_values = grid["DI"].values.copy()
+    grid = grid.drop(["DI"], axis=1)
 
     # Can remove a station
     if remove:
         if network_info is None:
-            raise ValueError("Need data for all stations when removing one from network")
+            raise ValueError("Need data for all stations when removing from network")
+
+        # Stations to remove
+        remove_mask = network_info.merge(
+            pd.DataFrame(station_coords, columns=["east", "north"]),
+            on=["east", "north"],
+            how="left",
+            indicator=True
+        )["_merge"].eq("both").values
         
-        # Pull station data directly from network
-        station_weighted = network_info[
-            (network_info["east"] == station_coords[0]) &
-            (network_info["north"] == station_coords[1])
-        ]
+        station_weighted = network_info.loc[remove_mask]
 
         if station_weighted.empty:
             raise ValueError("Station coordinates not found in network")
         
-        # Drop station from network
-        network_info = network_info[
-            ~((network_info["east"] == station_coords[0]) &
-              (network_info["north"] == station_coords[1]))
-        ]
+        # Drop stations from network
+        network_info = network_info.loc[~remove_mask].copy()
 
         # Calculate DI if we only had station that is getting removed
-        station_grid_DI = cdist(
-            station_weighted.iloc[:, 2:], 
-            grid.iloc[:, 3:]
-        ) / DI_avrg
+        removed_station_DI = (
+            cdist(
+                station_weighted.iloc[:, 2:],
+                grid.iloc[:, 2:]
+            ) / DI_avrg
+        )
+        old_min = removed_station_DI.min(axis=0)
 
-        # If DI for one station matches current grid DI, we'll need to update that idx
-        grid_update_idx = np.where(np.isclose(DI_values, station_grid_DI.reshape(DI_values.shape)))[0]
-
-        new_Dists = cdist(
-            network_info.iloc[:, 2:],
-            grid.iloc[grid_update_idx, 3:],
-        ) / DI_avrg
-        new_DI_values = new_Dists.min(axis=0)
-        DI_values[grid_update_idx] = new_DI_values
+        # If DI for any stations matches current grid DI, we'll need to update that idx
+        grid_update_idx = np.where(
+            np.isclose(DI_values, old_min)
+        )[0]
+        
+        new_Dists = (
+            cdist(
+                network_info.iloc[:, 2:],
+                grid.iloc[grid_update_idx, 2:]
+            ) / DI_avrg
+        )
+        DI_values[grid_update_idx] = new_Dists.min(axis=0)
 
         return DI_values, network_info, grid_update_idx 
 
     else:
         station_weighted = sample_new_location(
             station_coords,
-            grid
+            grid.copy()
         )
         if station_info is not None:
             station_weighted.update(station_info)
-
+        
         station_grid_DI = cdist(
             station_weighted, 
-            grid.iloc[:, 3:], 
+            grid.iloc[:, 2:], 
             metric="euclidean"
-        ).reshape((grid.shape[0], )) / DI_avrg
+        )
+        station_grid_DI = np.transpose(station_grid_DI) / DI_avrg
 
+        station_grid_DI = station_grid_DI.min(axis=1).reshape((grid.shape[0], ))
         grid_update_idx = station_grid_DI < DI_values
         DI_values[grid_update_idx] = station_grid_DI[grid_update_idx]
 
         network_info = pd.concat([network_info, station_weighted])
-        network_info.iloc[network_info.shape[0]-1, 0:2] = station_coords
+        network_info.iloc[-station_coords.shape[0]:, 0:2] = station_coords
         
         return DI_values, network_info, grid_update_idx
