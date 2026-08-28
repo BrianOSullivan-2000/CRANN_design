@@ -338,29 +338,6 @@
 
   <main id="layout">
     <div id="map"></div>
-
-    <div>
-      <label for="rotation-angle">Angle:</label>
-      <input
-        id="rotation-angle"
-        type="number"
-        value="0"
-        step="1"
-      />
-      <span>°</span>
-    </div>
-
-    <div>
-      <label for="scale-factor">Scale:</label>
-      <input
-        id="scale-factor"
-        type="number"
-        value="1"
-        step="0.01"
-      />
-    </div>
-
-
     <aside id="sidebar">
 
       <section class="section">
@@ -694,206 +671,10 @@
       : "Click a station marker to remove it from the active network.";
   }
 
-
-
-  
-
-
-  const cornerMarkers = {};
-
-  function rotateCorners(angleDegrees) {
-    const corners = state.corners;
-
-    // Calculate centre from all four current corners
-    const centre = L.latLng(
-      (
-        corners.topleft[0] +
-        corners.topright[0] +
-        corners.bottomleft[0] +
-        corners.bottomright[0]
-      ) / 4,
-      (
-        corners.topleft[1] +
-        corners.topright[1] +
-        corners.bottomleft[1] +
-        corners.bottomright[1]
-      ) / 4
-    );
-
-    const centrePoint = state.map.latLngToLayerPoint(centre);
-
-    const angle = angleDegrees * Math.PI / 180;
-
-    for (const tag of [
-      "topleft",
-      "topright",
-      "bottomleft",
-      "bottomright"
-    ]) {
-      const point = state.map.latLngToLayerPoint(corners[tag]);
-
-      const dx = point.x - centrePoint.x;
-      const dy = point.y - centrePoint.y;
-
-      const rotatedX =
-        dx * Math.cos(angle) -
-        dy * Math.sin(angle);
-
-      const rotatedY =
-        dx * Math.sin(angle) +
-        dy * Math.cos(angle);
-
-      const rotatedPoint = L.point(
-        centrePoint.x + rotatedX,
-        centrePoint.y + rotatedY
-      );
-
-      const latLng = state.map.layerPointToLatLng(rotatedPoint);
-
-      state.corners[tag] = [
-        latLng.lat,
-        latLng.lng,
-      ];
-    }
-
-    for (const tag of Object.keys(cornerMarkers)) {
-      cornerMarkers[tag].setLatLng(state.corners[tag]);
-    }
-
-
-    updateRasterTransform();
-  }
-
-
-  function scaleCorners(scaleFactor) {
-    const corners = state.corners;
-
-    // Calculate centre from all four current corners
-    const centre = L.latLng(
-      (
-        corners.topleft[0] +
-        corners.topright[0] +
-        corners.bottomleft[0] +
-        corners.bottomright[0]
-      ) / 4,
-      (
-        corners.topleft[1] +
-        corners.topright[1] +
-        corners.bottomleft[1] +
-        corners.bottomright[1]
-      ) / 4
-    );
-
-    const centrePoint = state.map.latLngToLayerPoint(centre);
-
-    for (const tag of [
-      "topleft",
-      "topright",
-      "bottomleft",
-      "bottomright"
-    ]) {
-      const point = state.map.latLngToLayerPoint(corners[tag]);
-
-      const dx = point.x - centrePoint.x;
-      const dy = point.y - centrePoint.y;
-
-      const scaledX = centrePoint.x + dx * scaleFactor;
-      const scaledY = centrePoint.y + dy * scaleFactor;
-
-      const scaledPoint = L.point(scaledX, scaledY);
-
-      const latLng = state.map.layerPointToLatLng(scaledPoint);
-
-      state.corners[tag] = [
-        latLng.lat,
-        latLng.lng,
-      ];
-    }
-
-    // Update the corner markers
-    for (const tag of Object.keys(cornerMarkers)) {
-      cornerMarkers[tag].setLatLng(state.corners[tag]);
-    }
-
-    updateRasterTransform();
-  }
-
-
-  const rotationValue = document.getElementById("rotation-value");
-  const rotationAngle = document.getElementById("rotation-angle");
-
-  rotationAngle.addEventListener("change", function () {
-    const angle = Number(this.value);
-
-    rotateCorners(angle);
-  });
-
-  const scaleFactor = document.getElementById("scale-factor");
-
-  scaleFactor.addEventListener("change", function () {
-    const scale = Number(this.value);
-
-    scaleCorners(scale);
-  });
-  
-  function drawCorner(corner, tag) {
-    const marker = L.marker(corner, {
-      icon: markerIcon(false),
-      draggable: true,
-    }).addTo(state.map);
-
-    cornerMarkers[tag] = marker;
-
-    marker.on("drag", function (event) {
-      onCornerDrag(event, tag, event.originalEvent.ctrlKey);
-    });
-
-    marker.on("dragend", function (event) {
-      const position = event.target.getLatLng();
-      console.log(tag, [position.lat, position.lng]);
-
-      for (const cornerTag of Object.keys(cornerMarkers)) {
-        cornerMarkers[cornerTag].setLatLng(state.corners[cornerTag]);
-      }
-    });
-
-    return marker;
-  }
-
-  function drawCorners(corners) {
-    drawCorner(corners.topleft, "topleft");
-    drawCorner(corners.topright, "topright");
-    drawCorner(corners.bottomleft, "bottomleft");
-  }
-
-  function onCornerDrag(event, tag, isCtrlHeld) {
-    const position = event.target.getLatLng();
-
-    if (isCtrlHeld) {
-      const oldPosition = state.corners[tag];
-
-      const dLat = position.lat - oldPosition[0];
-      const dLng = position.lng - oldPosition[1];
-
-      for (const cornerTag of Object.keys(state.corners)) {
-        state.corners[cornerTag] = [
-          state.corners[cornerTag][0] + dLat,
-          state.corners[cornerTag][1] + dLng,
-        ];
-      }
-    } else {
-      state.corners[tag] = [position.lat, position.lng];
-    }
-
-    updateRasterTransform();
-  }
-
-
-
-
   async function boot() {
     const data = await api("/api/init", { method: "GET" });
 
+    state._corners = data.corners;
     state.breaks = data.breaks;
     state.rgbColors = data.colors.map(hexToRgb);
 
@@ -908,9 +689,7 @@
     initCanvas(data.ncols, data.nrows, data.corners);
     paintFullRaster(data.raster);
 
-    drawCorners(data.corners);
-
-    // for (const s of data.stations) addStationMarker(s);
+    for (const s of data.stations) addStationMarker(s);
     renderStats(data.stats);
 
     document.getElementById("legend-min").textContent = data.breaks[0].toFixed(2);
