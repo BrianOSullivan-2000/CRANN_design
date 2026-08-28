@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Station Network Design</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+<style>
+  :root {
+    --bg-base: #ececec;
+    --bg-surface: #ffffff;
+    --border: #d0d0d0;
+    --border-subtle: #e5e5e5;
+    --border-focus: #444444;
+
+    --fg: #222222;
+    --fg-muted: #666666;
+    --fg-subtle: #888888;
+
+    --btn-bg: #f5f5f5;
+    --btn-hover: #ebebeb;
+    --btn-active: #dfdfdf;
+
+    --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    border-radius: 0 !important;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg-base);
+    color: var(--fg);
+    font-family: var(--font);
+    font-size: 13px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  /* ---------- Top Bar ---------- */
+  #topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 44px;
+    padding: 0 16px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .app-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--fg);
+    letter-spacing: -0.01em;
+  }
+
+  .mode-toggle {
+    display: flex;
+    border: 1px solid var(--border);
+    background: #fafafa;
+  }
+
+  .mode-btn {
+    font-family: var(--font);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--fg-muted);
+    background: transparent;
+    border: none;
+    padding: 5px 12px;
+    cursor: pointer;
+    border-right: 1px solid var(--border);
+  }
+
+  .mode-btn:last-child {
+    border-right: none;
+  }
+
+  .mode-btn.active {
+    background: #2b2b2b;
+    color: #ffffff;
+  }
+
+  .mode-btn:not(.active):hover {
+    background: var(--btn-hover);
+    color: var(--fg);
+  }
+
+  /* ---------- Main Grid Layout ---------- */
+  #layout {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+
+  #map {
+    flex: 1;
+    background: #e2e2e2;
+    cursor: crosshair;
+  }
+
+  #sidebar {
+    width: 330px;
+    flex-shrink: 0;
+    border-left: 1px solid var(--border);
+    background: var(--bg-surface);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---------- Sidebar Sections ---------- */
+  .section {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    letter-spacing: 0.03em;
+    margin: 0 0 8px 0;
+  }
+
+  .field-desc {
+    margin: 6px 0 0 0;
+    font-size: 11px;
+    color: var(--fg-subtle);
+  }
+
+  /* ---------- Inputs & Controls ---------- */
+  .row-inputs {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 4px;
+  }
+
+  input[type="text"] {
+    font-family: var(--font);
+    font-size: 12px;
+    background: #ffffff;
+    border: 1px solid var(--border);
+    color: var(--fg);
+    padding: 5px 8px;
+    outline: none;
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="text"]:focus {
+    border-color: var(--border-focus);
+  }
+
+  .ui-btn {
+    font-family: var(--font);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--fg);
+    background: var(--btn-bg);
+    border: 1px solid var(--border);
+    padding: 5px 10px;
+    cursor: pointer;
+    text-align: center;
+  }
+
+  .ui-btn:hover {
+    background: var(--btn-hover);
+    border-color: #b8b8b8;
+  }
+
+  .ui-btn:active {
+    background: var(--btn-active);
+  }
+
+  .btn-block {
+    width: 100%;
+    display: block;
+  }
+
+  .btn-reset {
+    color: #991b1b;
+    border-color: #fca5a5;
+    background: #fef2f2;
+    margin: 14px;
+  }
+
+  .btn-reset:hover {
+    background: #fee2e2;
+    border-color: #ef4444;
+  }
+
+  /* ---------- Data Metrics Table ---------- */
+  .metrics-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  .metrics-table td {
+    padding: 5px 0;
+    border-bottom: 1px dotted var(--border-subtle);
+  }
+
+  .metrics-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  .metrics-label {
+    color: var(--fg-muted);
+  }
+
+  .metrics-val {
+    text-align: right;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+  }
+
+  /* ---------- Legend Strip ---------- */
+  .legend-bar {
+    height: 8px;
+    background: linear-gradient(to right, #76aadb, #eeeefa, #e23e31);
+    border: 1px solid var(--border);
+    margin-bottom: 4px;
+  }
+
+  .legend-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Item Lists ---------- */
+  .data-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+
+  .data-item {
+    background: #fafafa;
+    border: 1px solid var(--border-subtle);
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  .data-item.orig {
+    border-left: 3px solid #475569;
+  }
+
+  .data-item.candidate {
+    border-left: 3px solid #b45309;
+  }
+
+  .data-item-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .item-coords {
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+    font-weight: 500;
+  }
+
+  .item-actions {
+    display: flex;
+    gap: 4px;
+  }
+
+  .btn-tiny {
+    font-family: var(--font);
+    font-size: 11px;
+    padding: 2px 6px;
+    background: #ffffff;
+    border: 1px solid var(--border);
+    color: var(--fg-muted);
+    cursor: pointer;
+  }
+
+  .btn-tiny:hover {
+    color: var(--fg);
+    border-color: #a0a0a0;
+  }
+
+  .btn-tiny.del:hover {
+    color: #b91c1c;
+    border-color: #fca5a5;
+  }
+
+  .btn-tiny.has-note {
+    border-color: #b45309;
+    color: #b45309;
+    background: #fffbeb;
+  }
+
+  /* Notes Sub-editor */
+  .note-box {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--border);
+  }
+
+  .note-box textarea {
+    width: 100%;
+    font-family: var(--font);
+    font-size: 11px;
+    border: 1px solid var(--border);
+    padding: 5px;
+    background: #ffffff;
+    outline: none;
+    resize: vertical;
+  }
+
+  .note-box textarea:focus {
+    border-color: var(--border-focus);
+  }
+
+  .note-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 4px;
+    font-size: 10px;
+    color: var(--fg-subtle);
+  }
+
+  /* Status message */
+  .error-note {
+    margin: 10px 14px;
+    padding: 8px;
+    background: #fef2f2;
+    border: 1px solid #f87171;
+    color: #991b1b;
+    font-size: 11px;
+  }
+
+  /* Map Markers */
+  .map-sq-marker {
+    border: 1px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  }
+  .map-sq-orig { background: #334155; }
+  .map-sq-new { background: #b45309; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header id="topbar">
+    <div class="app-title">Station Dissimilarity Explorer</div>
+    <div class="mode-toggle">
+      <button id="mode-add" class="mode-btn active" type="button">Add station</button>
+      <button id="mode-remove" class="mode-btn" type="button">Remove station</button>
+    </div>
+  </header>
+
+  <main id="layout">
+    <div id="map"></div>
+    <aside id="sidebar">
+
+      <section class="section">
+        <div class="section-title">Add by Coordinates</div>
+        <div class="row-inputs">
+          <input type="text" id="input-lat" placeholder="Latitude" inputmode="decimal">
+          <input type="text" id="input-lon" placeholder="Longitude" inputmode="decimal">
+          <button id="btn-add-coords" class="ui-btn" type="button">Add</button>
+        </div>
+        <p class="field-desc" id="mode-hint">Click anywhere on the map to place a candidate station.</p>
+      </section>
+
+      <section class="section">
+        <div class="section-title">Candidate Evaluation</div>
+        <button id="btn-rank-candidates" class="ui-btn btn-block" type="button">Evaluate Candidates</button>
+        <div id="candidate-list" class="data-list" style="margin-top: 6px;"></div>
+      </section>
+
+      <section class="section">
+        <div class="section-title">Summary Metrics</div>
+        <table class="metrics-table">
+          <tbody>
+            <tr>
+              <td class="metrics-label">Total Stations</td>
+              <td class="metrics-val" id="stat-count">–</td>
+            </tr>
+            <tr>
+              <td class="metrics-label">Mean Dissimilarity</td>
+              <td class="metrics-val" id="stat-mean">–</td>
+            </tr>
+            <tr>
+              <td class="metrics-label">Max Dissimilarity</td>
+              <td class="metrics-val" id="stat-max">–</td>
+            </tr>
+            <tr>
+              <td class="metrics-label">Change vs Baseline</td>
+              <td class="metrics-val" id="stat-delta">–</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="section">
+        <div class="section-title">DI Scale</div>
+        <div class="legend-bar"></div>
+        <div class="legend-meta">
+          <span id="legend-min">0.00</span>
+          <span id="legend-max">1.00</span>
+        </div>
+      </section>
+
+      <section class="section" style="flex: 1; min-height: 140px;">
+        <div class="section-title">Network List</div>
+        <div id="station-list" class="data-list"></div>
+      </section>
+
+      <div class="error-note" id="error-banner" hidden></div>
+      <button id="btn-reset" class="ui-btn btn-reset" type="button">Reset Network to Baseline</button>
+
+    </aside>
+  </main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  const state = {
+    mode: "add",
+    map: null,
+    canvas: null,
+    ctx: null,
+    imageData: null,
+    nrows: 0,
+    ncols: 0,
+    corners: null,
+    breaks: [],
+    colors: [],
+    stations: new Map(),
+    busy: false,
+    activeCommentId: null,
+  };
+
+  function showError(message) {
+    const el = document.getElementById("error-banner");
+    if (!message) {
+      el.hidden = true;
+      el.textContent = "";
+      return;
+    }
+    el.hidden = false;
+    el.textContent = message;
+  }
+
+  function hexToRgb(hex) {
+    const v = parseInt(hex.slice(1), 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+
+  function colorForValue(value, breaks, rgbColors) {
+    if (value === null || value === undefined) return null;
+    for (let i = 0; i < rgbColors.length; i++) {
+      if (value <= breaks[i + 1] || i === rgbColors.length - 1) return rgbColors[i];
+    }
+    return rgbColors[rgbColors.length - 1];
+  }
+
+  const APP_BASE = window.location.pathname.replace(/\/$/, "");
+
+  async function api(path, options) {
+    const cleanPath = path.startsWith("/") ? path : `/${path}`;
+    const targetUrl = `${APP_BASE}${cleanPath}`;
+
+    const res = await fetch(targetUrl, Object.assign({
+      headers: { "Content-Type": "application/json" },
+    }, options));
+
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+      const text = await res.text();
+      throw new Error(`Server returned ${res.status}: ${text.slice(0, 80)}`);
+    }
+
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || "Request failed.");
+    return body;
+  }
+
+  function initCanvas(ncols, nrows, corners) {
+    state.ncols = ncols;
+    state.nrows = nrows;
+    state.corners = corners;
+
+    state.canvas = document.createElement("canvas");
+    state.canvas.width = ncols;
+    state.canvas.height = nrows;
+    state.canvas.style.position = "absolute";
+    state.canvas.style.left = "0";
+    state.canvas.style.top = "0";
+    state.canvas.style.transformOrigin = "0 0";
+    state.canvas.style.imageRendering = "pixelated";
+    state.canvas.style.opacity = "0.75";
+    state.canvas.style.pointerEvents = "none";
+
+    state.ctx = state.canvas.getContext("2d");
+    state.imageData = state.ctx.createImageData(ncols, nrows);
+
+    state.map.getPanes().overlayPane.appendChild(state.canvas);
+    updateRasterTransform();
+    state.map.on("zoomend viewreset move", updateRasterTransform);
+  }
+
+  function updateRasterTransform() {
+    if (!state.canvas) return;
+    const c = state.corners;
+    const p0 = state.map.latLngToLayerPoint(c.topleft);
+    const p1 = state.map.latLngToLayerPoint(c.topright);
+    const p2 = state.map.latLngToLayerPoint(c.bottomleft);
+
+    const a = (p1.x - p0.x) / state.ncols;
+    const b = (p1.y - p0.y) / state.ncols;
+    const cc = (p2.x - p0.x) / state.nrows;
+    const d = (p2.y - p0.y) / state.nrows;
+
+    state.canvas.style.transform = `matrix(${a}, ${b}, ${cc}, ${d}, ${p0.x}, ${p0.y})`;
+  }
+
+  function setPixel(pos, value) {
+    const row = Math.floor(pos / state.ncols);
+    const col = pos % state.ncols;
+    const canvasRow = state.nrows - 1 - row;
+    const idx = (canvasRow * state.ncols + col) * 4;
+
+    const rgb = colorForValue(value, state.breaks, state.rgbColors);
+    const data = state.imageData.data;
+    if (rgb === null) {
+      data[idx + 3] = 0;
+    } else {
+      data[idx] = rgb[0];
+      data[idx + 1] = rgb[1];
+      data[idx + 2] = rgb[2];
+      data[idx + 3] = 230;
+    }
+  }
+
+  function paintFullRaster(raster) {
+    for (let row = 0; row < state.nrows; row++) {
+      const rowArr = raster[row];
+      for (let col = 0; col < state.ncols; col++) {
+        setPixel(row * state.ncols + col, rowArr[col]);
+      }
+    }
+    state.ctx.putImageData(state.imageData, 0, 0);
+  }
+
+  function paintChanges(changes) {
+    for (const c of changes) setPixel(c.pos, c.value);
+    state.ctx.putImageData(state.imageData, 0, 0);
+  }
+
+  function markerIcon(isOriginal) {
+    return L.divIcon({
+      className: `map-sq-marker ${isOriginal ? "map-sq-orig" : "map-sq-new"}`,
+      iconSize: [8, 8],
+    });
+  }
+
+  function addStationMarker(station) {
+    const marker = L.marker([station.lat, station.lon], {
+      icon: markerIcon(station.is_original),
+    }).addTo(state.map);
+
+    marker.on("click", () => {
+      if (state.mode === "remove") removeStation(station.id);
+    });
+
+    const label = station.label ? `${station.label} — ` : "";
+    marker.bindTooltip(`${label}${station.east.toFixed(0)}, ${station.north.toFixed(0)}`);
+
+    state.stations.set(station.id, Object.assign({ marker }, station));
+    renderStationList();
+  }
+
+  function removeStationMarker(id) {
+    const entry = state.stations.get(id);
+    if (!entry) return;
+    state.map.removeLayer(entry.marker);
+    state.stations.delete(id);
+    renderStationList();
+  }
+
+  function renderStationList() {
+    const container = document.getElementById("station-list");
+    const openId = state.activeCommentId;
+    container.innerHTML = "";
+    const rows = Array.from(state.stations.values()).sort((a, b) => a.is_original === b.is_original ? 0 : (a.is_original ? -1 : 1));
+
+    for (const s of rows) {
+      const item = document.createElement("div");
+      item.className = "data-item " + (s.is_original ? "orig" : "candidate");
+
+      const header = document.createElement("div");
+      header.className = "data-item-header";
+
+      const info = document.createElement("span");
+      info.className = "item-coords";
+      info.textContent = s.label ? s.label : `${s.east.toFixed(0)}, ${s.north.toFixed(0)}`;
+
+      const actions = document.createElement("div");
+      actions.className = "item-actions";
+
+      const noteBtn = document.createElement("button");
+      noteBtn.type = "button";
+      noteBtn.className = "btn-tiny" + (s.comment ? " has-note" : "");
+      noteBtn.textContent = s.comment ? "Note ●" : "Note";
+      noteBtn.addEventListener("click", () => {
+        state.activeCommentId = state.activeCommentId === s.id ? null : s.id;
+        renderStationList();
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn-tiny del";
+      delBtn.textContent = s.is_original ? "Remove" : "Undo";
+      delBtn.addEventListener("click", () => removeStation(s.id));
+
+      actions.appendChild(noteBtn);
+      actions.appendChild(delBtn);
+      header.appendChild(info);
+      header.appendChild(actions);
+      item.appendChild(header);
+
+      if (openId === s.id) {
+        item.appendChild(buildCommentEditor(s));
+      }
+      container.appendChild(item);
+    }
+  }
+
+  function buildCommentEditor(station) {
+    const wrap = document.createElement("div");
+    wrap.className = "note-box";
+
+    const textarea = document.createElement("textarea");
+    textarea.value = station.comment || "";
+    textarea.placeholder = "Site notes…";
+    textarea.rows = 2;
+
+    const footer = document.createElement("div");
+    footer.className = "note-footer";
+
+    const status = document.createElement("span");
+    status.textContent = station.comment_updated_at
+      ? `Saved ${new Date(station.comment_updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "btn-tiny";
+    saveBtn.textContent = "Save";
+    saveBtn.addEventListener("click", () => saveComment(station.id, textarea.value, status, saveBtn));
+
+    footer.appendChild(status);
+    footer.appendChild(saveBtn);
+    wrap.appendChild(textarea);
+    wrap.appendChild(footer);
+    return wrap;
+  }
+
+  async function saveComment(stationId, text, statusEl, saveBtn) {
+    saveBtn.disabled = true;
+    showError(null);
+    try {
+      const result = await api(`/api/stations/${stationId}/comment`, {
+        method: "PUT",
+        body: JSON.stringify({ comment: text }),
+      });
+      const entry = state.stations.get(stationId);
+      if (entry) {
+        entry.comment = result.comment;
+        entry.comment_updated_at = result.updated_at;
+      }
+      statusEl.textContent = result.updated_at ? "Saved" : "Cleared";
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      saveBtn.disabled = false;
+    }
+  }
+
+  async function fetchAndRankCandidates() {
+    if (state.busy) return;
+    state.busy = true;
+    showError(null);
+    const btn = document.getElementById("btn-rank-candidates");
+    btn.textContent = "Running evaluation...";
+
+    try {
+      const result = await api("/api/candidates/rank", { method: "GET" });
+      renderCandidates(result.candidates);
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      state.busy = false;
+      btn.textContent = "Evaluate Candidates";
+    }
+  }
+
+  function renderCandidates(candidates) {
+    const container = document.getElementById("candidate-list");
+    container.innerHTML = "";
+
+    if (!candidates || candidates.length === 0) {
+      container.innerHTML = '<p class="field-desc">No candidates returned.</p>';
+      return;
+    }
+
+    candidates.forEach((c, idx) => {
+      const item = document.createElement("div");
+      item.className = "data-item candidate";
+      item.innerHTML = `
+        <div class="data-item-header">
+          <div>
+            <span class="item-coords">#${idx + 1} (${c.east.toFixed(0)}, ${c.north.toFixed(0)})</span>
+            <div style="font-size: 11px; color: #15803d;">Δ DI: -${c.di_improvement.toFixed(3)}</div>
+          </div>
+          <button type="button" class="btn-tiny">Add</button>
+        </div>
+      `;
+      item.querySelector("button").addEventListener("click", () => {
+        addStationAt(c.lat, c.lon);
+        item.remove();
+      });
+      container.appendChild(item);
+    });
+  }
+
+  function renderStats(stats) {
+    document.getElementById("stat-count").textContent = stats.station_count;
+    document.getElementById("stat-mean").textContent = stats.mean_di.toFixed(3);
+    document.getElementById("stat-max").textContent = stats.max_di.toFixed(3);
+    const delta = stats.mean_di - stats.baseline_mean_di;
+    const deltaEl = document.getElementById("stat-delta");
+    deltaEl.textContent = (delta <= 0 ? "" : "+") + delta.toFixed(3);
+    deltaEl.style.color = delta < 0 ? "#15803d" : (delta > 0 ? "#b91c1c" : "inherit");
+  }
+
+  async function addStationAt(lat, lon) {
+    if (state.busy) return;
+    state.busy = true;
+    showError(null);
+    try {
+      const result = await api("/api/stations", {
+        method: "POST",
+        body: JSON.stringify({ lat, lon }),
+      });
+      paintChanges(result.changes);
+      addStationMarker(result.station);
+      renderStats(result.stats);
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  async function removeStation(id) {
+    if (state.busy) return;
+    state.busy = true;
+    showError(null);
+    try {
+      const result = await api(`/api/stations/${id}`, { method: "DELETE" });
+      paintChanges(result.changes);
+      removeStationMarker(id);
+      renderStats(result.stats);
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  async function resetAll() {
+    if (state.busy) return;
+    state.busy = true;
+    showError(null);
+    try {
+      const result = await api("/api/reset", { method: "POST" });
+      for (const id of Array.from(state.stations.keys())) removeStationMarker(id);
+      state.stations.clear();
+      paintFullRaster(result.raster);
+      for (const s of result.stations) addStationMarker(s);
+      renderStats(result.stats);
+      document.getElementById("candidate-list").innerHTML = "";
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    document.getElementById("mode-add").classList.toggle("active", mode === "add");
+    document.getElementById("mode-remove").classList.toggle("active", mode === "remove");
+    document.getElementById("map").style.cursor = mode === "add" ? "crosshair" : "pointer";
+    document.getElementById("mode-hint").textContent = mode === "add"
+      ? "Click anywhere on the map to place a candidate station."
+      : "Click a station marker to remove it from the active network.";
+  }
+
+  async function boot() {
+    const data = await api("/api/init", { method: "GET" });
+
+    state._corners = data.corners;
+    state.breaks = data.breaks;
+    state.rgbColors = data.colors.map(hexToRgb);
+
+    state.map = L.map("map", { zoomControl: true });
+
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      maxZoom: 18,
+    }).addTo(state.map);
+    state.map.fitBounds(data.fit_bounds);
+
+    initCanvas(data.ncols, data.nrows, data.corners);
+    paintFullRaster(data.raster);
+
+    for (const s of data.stations) addStationMarker(s);
+    renderStats(data.stats);
+
+    document.getElementById("legend-min").textContent = data.breaks[0].toFixed(2);
+    document.getElementById("legend-max").textContent = data.breaks[data.breaks.length - 1].toFixed(2);
+
+    state.map.on("click", (e) => {
+      if (state.mode === "add") addStationAt(e.latlng.lat, e.latlng.lng);
+    });
+
+    document.getElementById("mode-add").addEventListener("click", () => setMode("add"));
+    document.getElementById("mode-remove").addEventListener("click", () => setMode("remove"));
+    document.getElementById("btn-rank-candidates").addEventListener("click", fetchAndRankCandidates);
+
+    document.getElementById("btn-add-coords").addEventListener("click", () => {
+      const lat = parseFloat(document.getElementById("input-lat").value);
+      const lon = parseFloat(document.getElementById("input-lon").value);
+      if (Number.isNaN(lat) || Number.isNaN(lon)) {
+        showError("Please enter valid decimal coordinates.");
+        return;
+      }
+      addStationAt(lat, lon);
+    });
+
+    document.getElementById("btn-reset").addEventListener("click", resetAll);
+  }
+
+  boot().catch((err) => showError(err.message));
+})();
+</script>
+</body>
+</html>
