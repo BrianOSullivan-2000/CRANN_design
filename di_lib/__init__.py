@@ -14,7 +14,13 @@ if str(_PYTHON_DIR) not in sys.path:
     sys.path.insert(0, str(_PYTHON_DIR))
 
 try:
-    from utilities.di_functions import calculate_DI, sample_new_location, update_DI, weight_matrices
+    from utilities.change_projection import change_projection
+    from utilities.di_functions import (
+        calculate_DI,
+        sample_new_location,
+        update_DI,
+        weight_matrices,
+    )
 except ImportError as exc:
     raise ImportError(
         "Could not import utilities.di_functions from "
@@ -25,14 +31,10 @@ except ImportError as exc:
         f"original error: {exc}"
     ) from exc
 
-from .projection import grid_array_to_lonlat, grid_to_lonlat, lonlat_to_grid
-
 __all__ = [
     "calculate_DI",
+    "change_projection",
     "sample_new_location",
     "update_DI",
     "weight_matrices",
-    "grid_to_lonlat",
-    "lonlat_to_grid",
-    "grid_array_to_lonlat",
 ]

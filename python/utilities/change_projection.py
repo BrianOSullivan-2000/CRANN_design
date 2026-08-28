@@ -2,7 +2,7 @@ import numpy as np
 from pyproj import Transformer
 
 
-def change_projection(coords, source_crs="EPSG:4326", target_crs="29903"):
+def change_projection(coords, source_crs="EPSG:4326", target_crs="EPSG::29903"):
 
     transformer = Transformer.from_crs(source_crs, target_crs, always_xy=True)
 

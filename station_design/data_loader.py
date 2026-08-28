@@ -15,34 +15,76 @@ from pathlib import Path
 import matplotlib.colors as mcolors
 import numpy as np
 import pandas as pd
+from rasterio.transform import from_bounds
+from rasterio.warp import Resampling, calculate_default_transform, reproject
 
-from di_lib import grid_array_to_lonlat
+from di_lib import change_projection
 
 from . import station_names as station_names_mod
 
 DEFAULT_COLOR_PALETTE = ["#76aadb", "#eeeefa", "#e23e31"]
 DEFAULT_NBREAKS = 20
 DEFAULT_BIAS = 0.5
+IRISH_GRID_EPSG = "EPSG:29903"
+LEAFLET_EPSG = "EPSG:3857"
+WGS84_EPSG = "EPSG:4326"
+
 
 
 @dataclass
 class GridRaster:
-    flat_positions: np.ndarray    # for each grid row i: row*ncols+col position in the raster
+    flat_positions: np.ndarray
     nrows: int
     ncols: int
-    corners: dict                 # exact {topleft, topright, bottomleft, bottomright}: [lat, lon]
-    fit_bounds: list              # [[lat,lon], [lat,lon]] loose box for the initial map view
+    corners_irish_grid: dict
+    corners_leaflet: dict = None
+    nrows_leaflet: int = 0
+    ncols_leaflet: int = 0
 
     def build(self, di_values: np.ndarray) -> list:
-        """Turn a flat DI array (aligned to the grid dataframe rows) into a nrows x ncols
-        raster. Row 0 = southernmost (row index rises with north_coords, ascending) — the
-        client flips this for canvas drawing since canvas rows run top-to-bottom. Keeping
-        this unflipped means the same indexing works for both full and incremental updates."""
-        raster = np.full(self.nrows * self.ncols, np.nan)
-        raster[self.flat_positions] = di_values
-        raster = raster.reshape(self.nrows, self.ncols)
-        # NaN isn't valid JSON; use None so the client can skip masked (e.g. sea) cells
-        return [[None if np.isnan(v) else round(float(v), 4) for v in row] for row in raster]
+
+        print(self.corners_leaflet)
+
+        irish_grid_raster = np.full((self.nrows, self.ncols), np.nan, dtype=np.float32)
+        irish_grid_raster.flat[self.flat_positions] = di_values
+
+        dst_transform, dst_width, dst_height = calculate_default_transform(
+            IRISH_GRID_EPSG,
+            LEAFLET_EPSG,
+            width=self.ncols,
+            height=self.nrows,
+            left=self.corners_irish_grid["topleft"][0],
+            bottom=self.corners_irish_grid["bottomleft"][1],
+            right=self.corners_irish_grid["topright"][0],
+            top=self.corners_irish_grid["topleft"][1],
+        )
+
+        web_mercator_raster = np.full((dst_height, dst_width), np.nan, dtype=np.float32)
+
+        src_transform = from_bounds(
+            self.corners_irish_grid["topleft"][0],
+            self.corners_irish_grid["bottomleft"][1],
+            self.corners_irish_grid["topright"][0],
+            self.corners_irish_grid["topleft"][1],
+            width=self.ncols, 
+            height=self.nrows,
+        )
+
+        reproject(
+            source=irish_grid_raster,
+            destination=web_mercator_raster,
+            src_transform=src_transform,
+            src_crs=IRISH_GRID_EPSG,
+            dst_transform=dst_transform,
+            dst_crs=LEAFLET_EPSG,
+            src_nodata=np.nan,
+            dst_nodata=np.nan,
+            resampling=Resampling.bilinear,
+        )
+
+        self.nrows_leaflet, self.ncols_leaflet = dst_height, dst_width
+
+        return [[None if np.isnan(v) else round(float(v), 4) for v in row] for row in web_mercator_raster]
 
 
 @dataclass
@@ -70,36 +112,28 @@ def _build_raster_mapping(grid: pd.DataFrame) -> GridRaster:
     north_pos = np.searchsorted(north_coords, grid["north"].to_numpy())
     flat_positions = north_pos * ncols + east_pos
 
-    # The Irish Grid isn't aligned with true north/east (grid convergence), so the raster
-    # image has to be placed on the map as a rotated/sheared parallelogram, not a straight
-    # lat/lon bounding box — otherwise it visibly tilts against the coastline. We compute the
-    # *exact* projected position of three corners; the client derives a CSS affine transform
-    # from them so the image lands correctly regardless of that rotation.
-    e_min, e_max = float(east_coords.min()), float(east_coords.max())
-    n_min, n_max = float(north_coords.min()), float(north_coords.max())
+    e_min, e_max = float(east_coords.min()) - 500, float(east_coords.max()) + 500
+    n_min, n_max = float(north_coords.min()) - 500, float(north_coords.max()) + 500
 
-    def corner(east, north):
-        lon, lat = grid_array_to_lonlat(east, north)
-        return [float(lat[0]), float(lon[0])]
-
-    topleft = corner(e_min, n_max)
-    topright = corner(e_max-3000, n_max)
-    bottomleft = corner(e_min-3000, n_min)
-    bottomright = corner(e_max, n_min)
-
-    lats = [topleft[0], topright[0], bottomleft[0], bottomright[0]]
-    lons = [topleft[1], topright[1], bottomleft[1], bottomright[1]]
-    fit_bounds = [[min(lats), min(lons)], [max(lats), max(lons)]]
+    tl_lon, tl_lat = change_projection((e_min, n_max), source_crs=IRISH_GRID_EPSG, target_crs=WGS84_EPSG)
+    tr_lon, tr_lat = change_projection((e_max, n_max), source_crs=IRISH_GRID_EPSG, target_crs=WGS84_EPSG)
+    bl_lon, bl_lat = change_projection((e_min, n_min), source_crs=IRISH_GRID_EPSG, target_crs=WGS84_EPSG)
+    br_lon, br_lat = change_projection((e_max, n_min), source_crs=IRISH_GRID_EPSG, target_crs=WGS84_EPSG)
 
     return GridRaster(
         flat_positions=flat_positions,
         nrows=nrows,
         ncols=ncols,
-        corners={
-            "topleft": topleft, "topright": topright,
-            "bottomleft": bottomleft, "bottomright": bottomright,
+        corners_irish_grid={
+            "topleft": [e_min, n_max], "topright": [e_max, n_max],
+            "bottomleft": [e_min, n_min], "bottomright": [e_max, n_min],
         },
-        fit_bounds=fit_bounds,
+        corners_leaflet={
+            "topleft": [tl_lat, tl_lon],
+            "topright": [tr_lat, tr_lon],
+            "bottomleft": [bl_lat, bl_lon],
+            "bottomright": [br_lat, br_lon],
+        },
     )
 
 

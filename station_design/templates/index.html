@@ -460,14 +460,10 @@
     return body;
   }
 
-  function initCanvas(ncols, nrows, corners) {
-    state.ncols = ncols;
-    state.nrows = nrows;
-    state.corners = corners;
-
+  function initCanvas() {
     state.canvas = document.createElement("canvas");
-    state.canvas.width = ncols;
-    state.canvas.height = nrows;
+    state.canvas.width = state.ncols;
+    state.canvas.height = state.nrows;
     state.canvas.style.position = "absolute";
     state.canvas.style.left = "0";
     state.canvas.style.top = "0";
@@ -477,7 +473,7 @@
     state.canvas.style.pointerEvents = "none";
 
     state.ctx = state.canvas.getContext("2d");
-    state.imageData = state.ctx.createImageData(ncols, nrows);
+    state.imageData = state.ctx.createImageData(state.ncols, state.nrows);
 
     state.map.getPanes().overlayPane.appendChild(state.canvas);
     updateRasterTransform();
@@ -674,7 +670,15 @@
   async function boot() {
     const data = await api("/api/init", { method: "GET" });
 
-    state._corners = data.corners;
+    console.log(
+      "Non-null raster values:",
+      data.raster.flat().filter(v => v !== null).length
+    );
+
+    state.corners = data.corners;
+    console.log("Corners:", state.corners);
+    state.nrows = data.nrows;
+    state.ncols = data.ncols;
     state.breaks = data.breaks;
     state.rgbColors = data.colors.map(hexToRgb);
 
@@ -684,9 +688,12 @@
       attribution: "&copy; OpenStreetMap contributors",
       maxZoom: 19,
     }).addTo(state.map);
-    state.map.fitBounds(data.fit_bounds);
-
-    initCanvas(data.ncols, data.nrows, data.corners);
+    state.map.fitBounds([
+      [state.corners.bottomleft[0], state.corners.topleft[1]],
+      [state.corners.topleft[0], state.corners.topright[1]]
+    ]);
+    
+    initCanvas(data.ncols, data.nrows);
     paintFullRaster(data.raster);
 
     for (const s of data.stations) addStationMarker(s);

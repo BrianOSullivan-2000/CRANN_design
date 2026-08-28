@@ -3,9 +3,12 @@ import uuid
 import numpy as np
 from flask import Blueprint, current_app, jsonify, render_template, request, session
 
-from di_lib import grid_array_to_lonlat, lonlat_to_grid, update_DI
+from di_lib import change_projection, update_DI
 
 from . import state as state_mod
+
+IRISH_GRID_EPSG = "EPSG:29903"
+WGS84_EPSG = "EPSG:4326"
 
 bp = Blueprint(
     "station_design",
@@ -30,9 +33,14 @@ def _station_label(base, east, north):
 
 
 def _network_payload(base, st: state_mod.SessionState):
-    lons, lats = grid_array_to_lonlat(
-        st.network["east"].to_numpy(), st.network["north"].to_numpy()
+    coords = change_projection(
+        np.column_stack((
+            st.network["east"].to_numpy(),
+            st.network["north"].to_numpy(),
+        )),
+        source_crs=IRISH_GRID_EPSG, target_crs=WGS84_EPSG
     )
+    lons, lats = coords[:, 0], coords[:, 1]
     stations = []
     for i, station_id in enumerate(st.station_ids):
         east, north = float(st.network["east"].iloc[i]), float(st.network["north"].iloc[i])
@@ -76,14 +84,16 @@ def index():
 def api_init():
     base = _base()
     st = state_mod.get_session(_session_id(), base)
+
+    raster_vals = base.raster.build(st.grid["DI"].to_numpy())
+
     return jsonify({
-        "raster": base.raster.build(st.grid["DI"].to_numpy()),
-        "corners": base.raster.corners,
-        "fit_bounds": base.raster.fit_bounds,
+        "raster": raster_vals,
+        "corners": base.raster.corners_leaflet,
         "breaks": base.color_scale.breaks,
         "colors": base.color_scale.colors,
-        "nrows": base.raster.nrows,
-        "ncols": base.raster.ncols,
+        "nrows": base.raster.nrows_leaflet,
+        "ncols": base.raster.ncols_leaflet,
         "stations": _network_payload(base, st),
         "stats": _stats(st, base),
     })
@@ -100,7 +110,10 @@ def api_add_station():
     except (KeyError, TypeError, ValueError):
         return jsonify({"error": "Expected numeric 'lat' and 'lon'."}), 400
 
-    east, north = lonlat_to_grid(lon, lat)
+    east, north = change_projection(
+        (lon, lat), 
+        source_crs=WGS84_EPSG, target_crs=IRISH_GRID_EPSG
+    )
     coords = np.array([[east, north]])
 
     try:
