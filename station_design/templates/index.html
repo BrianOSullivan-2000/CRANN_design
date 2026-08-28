@@ -116,7 +116,7 @@
   }
 
   #sidebar {
-    width: 330px;
+    width: 500px;
     flex-shrink: 0;
     border-left: 1px solid var(--border);
     background: var(--bg-surface);
@@ -249,7 +249,8 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    max-height: 220px;
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
   }
 
@@ -382,7 +383,7 @@
         </div>
       </section>
 
-      <section class="section" style="flex: 1; min-height: 140px;">
+      <section class="section" style="flex: 1; min-height: 140px; display: flex; flex-direction: column;">
         <div class="section-title">Network List</div>
         <div id="station-list" class="data-list"></div>
       </section>
