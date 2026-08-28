@@ -83,8 +83,8 @@ def _build_raster_mapping(grid: pd.DataFrame) -> GridRaster:
         return [float(lat[0]), float(lon[0])]
 
     topleft = corner(e_min, n_max)
-    topright = corner(e_max, n_max)
-    bottomleft = corner(e_min, n_min)
+    topright = corner(e_max-3000, n_max)
+    bottomleft = corner(e_min-3000, n_min)
     bottomright = corner(e_max, n_min)
 
     lats = [topleft[0], topright[0], bottomleft[0], bottomright[0]]
