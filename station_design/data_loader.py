@@ -15,7 +15,7 @@ from pathlib import Path
 import matplotlib.colors as mcolors
 import numpy as np
 import pandas as pd
-from rasterio.transform import from_bounds
+from rasterio.transform import array_bounds, from_bounds
 from rasterio.warp import Resampling, calculate_default_transform, reproject
 
 from di_lib import change_projection
@@ -43,8 +43,6 @@ class GridRaster:
 
     def build(self, di_values: np.ndarray) -> list:
 
-        print(self.corners_leaflet)
-
         irish_grid_raster = np.full((self.nrows, self.ncols), np.nan, dtype=np.float32)
         irish_grid_raster.flat[self.flat_positions] = di_values
 
@@ -71,7 +69,7 @@ class GridRaster:
         )
 
         reproject(
-            source=irish_grid_raster,
+            source=np.flipud(irish_grid_raster),
             destination=web_mercator_raster,
             src_transform=src_transform,
             src_crs=IRISH_GRID_EPSG,
@@ -83,6 +81,40 @@ class GridRaster:
         )
 
         self.nrows_leaflet, self.ncols_leaflet = dst_height, dst_width
+
+        left, bottom, right, top = array_bounds(
+            dst_height,
+            dst_width,
+            dst_transform,
+        )
+        self.corners_leaflet = {
+            "topleft": [left, top],
+            "topright": [right, top],
+            "bottomleft": [left, bottom],
+            "bottomright": [right, bottom],
+        }
+        self.corners_leaflet = {
+            "topleft": change_projection(
+                (left, top),
+                source_crs=LEAFLET_EPSG, target_crs=WGS84_EPSG,
+            )[::-1],
+
+            "topright": change_projection(
+                (right, top),
+                source_crs=LEAFLET_EPSG, target_crs=WGS84_EPSG,
+            )[::-1],
+
+            "bottomleft": change_projection(
+                (left, bottom),
+                source_crs=LEAFLET_EPSG, target_crs=WGS84_EPSG,
+            )[::-1],
+
+            "bottomright": change_projection(
+                (right, bottom),
+                source_crs=LEAFLET_EPSG, target_crs=WGS84_EPSG,
+            )[::-1],
+        }
+
 
         return [[None if np.isnan(v) else round(float(v), 4) for v in row] for row in web_mercator_raster]
 
@@ -112,13 +144,8 @@ def _build_raster_mapping(grid: pd.DataFrame) -> GridRaster:
     north_pos = np.searchsorted(north_coords, grid["north"].to_numpy())
     flat_positions = north_pos * ncols + east_pos
 
-    e_min, e_max = float(east_coords.min()) - 500, float(east_coords.max()) + 500
+    e_min, e_max = float(east_coords.min()) + 2500, float(east_coords.max()) + 500
     n_min, n_max = float(north_coords.min()) - 500, float(north_coords.max()) + 500
-
-    tl_lon, tl_lat = change_projection((e_min, n_max), source_crs=IRISH_GRID_EPSG, target_crs=WGS84_EPSG)
-    tr_lon, tr_lat = change_projection((e_max, n_max), source_crs=IRISH_GRID_EPSG, target_crs=WGS84_EPSG)
-    bl_lon, bl_lat = change_projection((e_min, n_min), source_crs=IRISH_GRID_EPSG, target_crs=WGS84_EPSG)
-    br_lon, br_lat = change_projection((e_max, n_min), source_crs=IRISH_GRID_EPSG, target_crs=WGS84_EPSG)
 
     return GridRaster(
         flat_positions=flat_positions,
@@ -127,12 +154,6 @@ def _build_raster_mapping(grid: pd.DataFrame) -> GridRaster:
         corners_irish_grid={
             "topleft": [e_min, n_max], "topright": [e_max, n_max],
             "bottomleft": [e_min, n_min], "bottomright": [e_max, n_min],
-        },
-        corners_leaflet={
-            "topleft": [tl_lat, tl_lon],
-            "topright": [tr_lat, tr_lon],
-            "bottomleft": [bl_lat, bl_lon],
-            "bottomright": [br_lat, br_lon],
         },
     )
 

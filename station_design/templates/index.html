@@ -498,7 +498,7 @@
   function setPixel(pos, value) {
     const row = Math.floor(pos / state.ncols);
     const col = pos % state.ncols;
-    const canvasRow = state.nrows - 1 - row;
+    const canvasRow = row;
     const idx = (canvasRow * state.ncols + col) * 4;
 
     const rgb = colorForValue(value, state.breaks, state.rgbColors);
@@ -670,13 +670,7 @@
   async function boot() {
     const data = await api("/api/init", { method: "GET" });
 
-    console.log(
-      "Non-null raster values:",
-      data.raster.flat().filter(v => v !== null).length
-    );
-
     state.corners = data.corners;
-    console.log("Corners:", state.corners);
     state.nrows = data.nrows;
     state.ncols = data.ncols;
     state.breaks = data.breaks;
