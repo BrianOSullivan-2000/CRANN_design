@@ -7,11 +7,10 @@ stepping on each other. State lives in server memory (a plain dict), which is en
 an internal exploration tool — see the README for the multi-worker caveat before deploying
 behind more than one Gunicorn worker.
 """
-import copy
 import itertools
 from dataclasses import dataclass, field
 
-import numpy as np
+import pandas as pd
 
 _id_counter = itertools.count(1)
 

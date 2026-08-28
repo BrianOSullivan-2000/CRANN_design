@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from di_lib import grid_array_to_lonlat
+
 from . import station_names as station_names_mod
 
 DEFAULT_COLOR_PALETTE = ["#76aadb", "#eeeefa", "#e23e31"]
@@ -26,8 +27,6 @@ DEFAULT_BIAS = 0.5
 
 @dataclass
 class GridRaster:
-    east_coords: np.ndarray       # sorted unique eastings, length ncols
-    north_coords: np.ndarray      # sorted unique northings, length nrows (ascending)
     flat_positions: np.ndarray    # for each grid row i: row*ncols+col position in the raster
     nrows: int
     ncols: int
@@ -93,8 +92,6 @@ def _build_raster_mapping(grid: pd.DataFrame) -> GridRaster:
     fit_bounds = [[min(lats), min(lons)], [max(lats), max(lons)]]
 
     return GridRaster(
-        east_coords=east_coords,
-        north_coords=north_coords,
         flat_positions=flat_positions,
         nrows=nrows,
         ncols=ncols,
@@ -129,7 +126,7 @@ def _resolve_di_avrg(path: Path, method_row: int) -> float:
     return float(df.iloc[method_row, 1])
 
 
-def load_network_data(data_dir: str = None) -> NetworkData:
+def load_network_data(data_dir: str | None = None) -> NetworkData:
     data_dir = Path(data_dir or os.environ.get("STATION_DESIGN_DATA_DIR", "./data"))
     method_row = int(os.environ.get("DI_METHOD_ROW", "2"))
 
