@@ -130,6 +130,27 @@
     flex-direction: column;
   }
 
+  /* ---------- Map Elements -------------- */
+
+  .map-checkbox {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 1000;
+      
+      padding: 6px 10px;
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 12px;
+      cursor: pointer;
+  }
+
+  .map-checkbox input {
+      margin: 0px 5px 0 0;
+      vertical-align: middle;
+  }
+
   /* ---------- Sidebar Sections ---------- */
   .section {
     padding: 12px 14px;
@@ -342,7 +363,12 @@
   </header>
 
   <main id="layout">
-    <div id="map"></div>
+    <div id="map">
+      <label id="raster-toggle" class="map-checkbox">
+        <input type="checkbox" checked>
+          Show Dissimilarity Index
+      </label>
+    </div>
     <aside id="sidebar">
 
       <section class="section">
@@ -417,6 +443,7 @@
     breaks: [],
     colors: [],
     stations: new Map(),
+    rasterVisible: true,
     busy: false,
   };
 
@@ -476,6 +503,9 @@
     state.canvas.style.imageRendering = "pixelated";
     state.canvas.style.opacity = "0.75";
     state.canvas.style.pointerEvents = "none";
+
+    state.rasterVisible = true;
+    state.canvas.style.display = "";
 
     state.ctx = state.canvas.getContext("2d");
     state.imageData = state.ctx.createImageData(state.ncols, state.nrows);
@@ -593,7 +623,6 @@
     }
   }
 
-
   function renderStats(stats) {
     document.getElementById("stat-count").textContent = stats.station_count;
     document.getElementById("stat-mean").textContent = stats.mean_di.toFixed(3);
@@ -647,6 +676,7 @@
   async function resetAll() {
     if (state.busy) return;
     state.busy = true;
+    document.body.classList.add("busy");
     showError(null);
     try {
       const result = await api("/api/reset", { method: "POST" });
@@ -659,6 +689,7 @@
       showError(err.message);
     } finally {
       state.busy = false;
+      document.body.classList.remove("busy");
     }
   }
 
@@ -694,6 +725,11 @@
     
     initCanvas(data.ncols, data.nrows);
     paintFullRaster(data.raster);
+
+    document.getElementById("raster-toggle").querySelector("input").addEventListener("change", (e) => {
+      state.canvas.style.display = e.target.checked ? "" : "none";
+    });
+    L.DomEvent.disableClickPropagation(document.getElementById("raster-toggle"));
 
     for (const s of data.stations) addStationMarker(s);
     renderStats(data.stats);
