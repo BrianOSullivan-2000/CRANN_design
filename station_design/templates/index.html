@@ -45,6 +45,11 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  body.busy,
+  body.busy * {
+      cursor: wait !important;
+  }
+
   #app {
     display: flex;
     flex-direction: column;
@@ -523,11 +528,6 @@
     state.ctx.putImageData(state.imageData, 0, 0);
   }
 
-  function paintChanges(changes) {
-    for (const c of changes) setPixel(c.pos, c.value);
-    state.ctx.putImageData(state.imageData, 0, 0);
-  }
-
   function markerIcon(isOriginal) {
     return L.divIcon({
       className: `map-sq-marker ${isOriginal ? "map-sq-orig" : "map-sq-new"}`,
@@ -607,35 +607,40 @@
   async function addStationAt(lat, lon) {
     if (state.busy) return;
     state.busy = true;
+    document.body.classList.add("busy");
     showError(null);
     try {
       const result = await api("/api/stations", {
         method: "POST",
         body: JSON.stringify({ lat, lon }),
       });
-      paintChanges(result.changes);
+      paintFullRaster(result.raster);
       addStationMarker(result.station);
       renderStats(result.stats);
     } catch (err) {
       showError(err.message);
     } finally {
       state.busy = false;
+      document.body.classList.remove("busy");
     }
+    document.body.style.cursor = "default";
   }
 
   async function removeStation(id) {
     if (state.busy) return;
     state.busy = true;
+    document.body.classList.add("busy");
     showError(null);
     try {
       const result = await api(`/api/stations/${id}`, { method: "DELETE" });
-      paintChanges(result.changes);
+      paintFullRaster(result.raster);
       removeStationMarker(id);
       renderStats(result.stats);
     } catch (err) {
       showError(err.message);
     } finally {
-      state.busy = false;
+        state.busy = false;
+        document.body.classList.remove("busy");
     }
   }
 

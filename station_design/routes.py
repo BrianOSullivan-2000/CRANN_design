@@ -117,7 +117,7 @@ def api_add_station():
     coords = np.array([[east, north]])
 
     try:
-        di_values, new_network, changed_idx = update_DI(
+        di_values, new_network, _changed_idx = update_DI(
             coords, st.grid, st.di_avrg, network_info=st.network, remove=False
         )
     except Exception as exc:  # noqa: BLE001 - surface a clean message to the UI
@@ -129,18 +129,13 @@ def api_add_station():
     st.station_ids.append(station_id)
     st.added_count += 1
 
-    changed_positions = base.raster.flat_positions[changed_idx]
-    changes = [
-        {"pos": int(p), "value": round(float(v), 4)}
-        for p, v in zip(changed_positions, di_values[changed_idx])
-    ]
 
     return jsonify({
         "station": {
             "id": station_id, "is_original": False,
             "lat": lat, "lon": lon, "east": east, "north": north, "label": None,
         },
-        "changes": changes,
+        "raster": base.raster.build(st.grid["DI"].to_numpy()),
         "stats": _stats(st, base),
     })
 
@@ -159,7 +154,7 @@ def api_remove_station(station_id):
     coords = np.array([[east, north]])
 
     try:
-        di_values, new_network, changed_idx = update_DI(
+        di_values, new_network, _changed_idx = update_DI(
             coords, st.grid, st.di_avrg, network_info=st.network, remove=True
         )
     except Exception as exc:  # noqa: BLE001
@@ -170,13 +165,11 @@ def api_remove_station(station_id):
     st.station_ids.pop(idx)
     st.removed_count += 1
 
-    changed_positions = base.raster.flat_positions[changed_idx]
-    changes = [
-        {"pos": int(p), "value": round(float(v), 4)}
-        for p, v in zip(changed_positions, di_values[changed_idx])
-    ]
-
-    return jsonify({"removed_id": station_id, "changes": changes, "stats": _stats(st, base)})
+    return jsonify({
+        "removed_id": station_id,
+        "raster": base.raster.build(st.grid["DI"].to_numpy()),
+        "stats": _stats(st, base),
+    })
 
 
 @bp.route("/api/reset", methods=["POST"])
