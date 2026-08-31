@@ -257,15 +257,14 @@
   /* ---------- Legend Strip ---------- */
   .legend-bar {
     height: 8px;
-    background: linear-gradient(to right, #76aadb, #eeeefa, #e23e31);
     border: 1px solid var(--border);
     margin-bottom: 4px;
   }
 
   .legend-meta {
-    display: flex;
-    justify-content: space-between;
-    font-size: 11px;
+    position: relative;
+    height: 16px;
+    font-size: 9px;
     color: var(--fg-muted);
     font-variant-numeric: tabular-nums;
   }
@@ -394,10 +393,6 @@
               <td class="metrics-val" id="stat-mean">–</td>
             </tr>
             <tr>
-              <td class="metrics-label">Max Dissimilarity</td>
-              <td class="metrics-val" id="stat-max">–</td>
-            </tr>
-            <tr>
               <td class="metrics-label">Change vs Baseline</td>
               <td class="metrics-val" id="stat-delta">–</td>
             </tr>
@@ -408,10 +403,7 @@
       <section class="section">
         <div class="section-title">DI Scale</div>
         <div class="legend-bar"></div>
-        <div class="legend-meta">
-          <span id="legend-min">0.00</span>
-          <span id="legend-max">1.00</span>
-        </div>
+        <div class="legend-meta"></div>
       </section>
 
       <section class="section" style="flex: 1; min-height: 140px; display: flex; flex-direction: column;">
@@ -626,10 +618,9 @@
   function renderStats(stats) {
     document.getElementById("stat-count").textContent = stats.station_count;
     document.getElementById("stat-mean").textContent = stats.mean_di.toFixed(3);
-    document.getElementById("stat-max").textContent = stats.max_di.toFixed(3);
-    const delta = stats.mean_di - stats.baseline_mean_di;
+    const delta = (stats.total_di - stats.total_baseline_di) * 100 / stats.total_di;
     const deltaEl = document.getElementById("stat-delta");
-    deltaEl.textContent = (delta <= 0 ? "" : "+") + delta.toFixed(3);
+    deltaEl.textContent = (delta <= 0 ? "" : "+") + delta.toFixed(3) + "%";
     deltaEl.style.color = delta < 0 ? "#15803d" : (delta > 0 ? "#b91c1c" : "inherit");
   }
 
@@ -734,8 +725,37 @@
     for (const s of data.stations) addStationMarker(s);
     renderStats(data.stats);
 
-    document.getElementById("legend-min").textContent = data.breaks[0].toFixed(2);
-    document.getElementById("legend-max").textContent = data.breaks[data.breaks.length - 1].toFixed(2);
+    const legendMeta = document.querySelector(".legend-meta");
+    legendMeta.innerHTML = state.breaks
+      .map((value, i) => {
+        const show =
+          i === 0 ||
+          i === state.breaks.length - 1 ||
+          i % 5 === 4;
+        if (!show) return "";
+
+        const position = (i / (state.breaks.length - 1)) * 100;
+
+        return `<span style="
+          position: absolute;
+          left: ${position}%;
+          transform: translateX(-50%);
+        ">${value.toFixed(2)}</span>`;
+      })
+      .join("");
+
+    const colors = state.rgbColors.map(([r, g, b]) => `rgb(${r}, ${g}, ${b})`);
+    console.log("Colors", state.rgbColors)
+    const stops = [];
+    colors.forEach((color, i) => {
+      const start = (i / colors.length) * 100;
+      const end = ((i + 1) / colors.length) * 100;
+
+      stops.push(`${color} ${start}%`, `${color} ${end}%`);
+    });
+    console.log("Stops", stops)
+    const legendBar = document.querySelector(".legend-bar");
+    legendBar.style.background = `linear-gradient(to right, ${stops.join(", ")})`;
 
     state.map.on("click", (e) => {
       if (state.mode === "add") addStationAt(e.latlng.lat, e.latlng.lng);

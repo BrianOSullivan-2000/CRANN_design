@@ -144,8 +144,8 @@ def _build_raster_mapping(grid: pd.DataFrame) -> GridRaster:
     north_pos = np.searchsorted(north_coords, grid["north"].to_numpy())
     flat_positions = north_pos * ncols + east_pos
 
-    e_min, e_max = float(east_coords.min()) + 2500, float(east_coords.max()) + 500
-    n_min, n_max = float(north_coords.min()) - 500, float(north_coords.max()) + 500
+    e_min, e_max = float(east_coords.min()) + 2500, float(east_coords.max()) + 200
+    n_min, n_max = float(north_coords.min()) - 700, float(north_coords.max()) + 700
 
     return GridRaster(
         flat_positions=flat_positions,
@@ -165,6 +165,7 @@ def _build_color_scale(di_values: np.ndarray, palette=None, nbreaks=DEFAULT_NBRE
     breaks = np.quantile(valid, np.linspace(0, 0.99, nbreaks + 1))
     breaks = np.append(breaks, valid.max())
     breaks = np.unique(breaks)
+    breaks[-1] = np.ceil(breaks[-1])
 
     cmap = mcolors.LinearSegmentedColormap.from_list("di_palette", palette)
     positions = np.linspace(0, 1, len(breaks) - 1) ** (1 / bias)

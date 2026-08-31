@@ -1,8 +1,9 @@
 # %%
-from utilities import read_from_sol
-import pandas as pd
 from pathlib import Path
+
 import numpy as np
+import pandas as pd
+from utilities import read_from_sol
 
 # Read target data from SQL
 start_year, end_year = 2024, 2026

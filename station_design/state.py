@@ -34,7 +34,7 @@ def init_session(session_id: str, base) -> SessionState:
         grid=base.grid.copy(),
         network=base.network.copy().reset_index(drop=True),
         di_avrg=base.di_avrg,
-        station_ids=[f"orig-{i}" for i in range(len(base.network))],
+        station_ids=[f"stno{i}" for i in base.network["stno"].tolist()],
     )
     _SESSIONS[session_id] = state
     return state

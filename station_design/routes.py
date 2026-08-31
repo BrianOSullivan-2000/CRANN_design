@@ -46,13 +46,15 @@ def _network_payload(base, st: state_mod.SessionState):
         east, north = float(st.network["east"].iloc[i]), float(st.network["north"].iloc[i])
         stations.append({
             "id": station_id,
-            "is_original": station_id.startswith("orig-"),
+            "is_original": station_id.startswith("stno "),
             "lat": float(lats[i]),
             "lon": float(lons[i]),
             "east": east,
             "north": north,
             "label": _station_label(base, east, north),
         })
+
+    print(st.station_ids)
     return stations
 
 
@@ -66,9 +68,8 @@ def _stats(st: state_mod.SessionState, base):
         "added": st.added_count,
         "removed": st.removed_count,
         "mean_di": round(float(np.mean(valid)), 4),
-        "max_di": round(float(np.max(valid)), 4),
-        "baseline_mean_di": round(float(np.mean(baseline_valid)), 4),
-        "baseline_max_di": round(float(np.max(baseline_valid)), 4),
+        "total_di": round(float(np.sum(valid)), 4),
+        "total_baseline_di": round(float(np.sum(baseline_valid)), 4),
     }
 
 
