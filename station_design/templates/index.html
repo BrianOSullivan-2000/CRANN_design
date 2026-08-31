@@ -286,11 +286,11 @@
     font-size: 12px;
   }
 
-  .data-item.orig {
+  .data-item.STNO {
     border-left: 3px solid #475569;
   }
 
-  .data-item.candidate {
+  .data-item.Candidate {
     border-left: 3px solid #b45309;
   }
 
@@ -566,8 +566,8 @@
       if (state.mode === "remove") removeStation(station.id);
     });
 
-    const label = station.label ? `${station.label} — ` : "";
-    marker.bindTooltip(`${label}${station.east.toFixed(0)}, ${station.north.toFixed(0)}`);
+    const label = station.label ? `${station.label}` : "";
+    marker.bindTooltip(`${label}`);
 
     state.stations.set(station.id, Object.assign({ marker }, station));
     renderStationList();
@@ -588,14 +588,14 @@
 
     for (const s of rows) {
       const item = document.createElement("div");
-      item.className = "data-item " + (s.is_original ? "orig" : "candidate");
+      item.className = "data-item " + (s.is_original ? "STNO" : "Candidate");
 
       const header = document.createElement("div");
       header.className = "data-item-header";
 
       const info = document.createElement("span");
       info.className = "item-coords";
-      info.textContent = s.label ? s.label : `${s.east.toFixed(0)}, ${s.north.toFixed(0)}`;
+      info.textContent = `${s.label}    (${s.east.toFixed(0)}, ${s.north.toFixed(0)})`;
 
       const actions = document.createElement("div");
       actions.className = "item-actions";
@@ -603,7 +603,7 @@
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "btn-tiny del";
-      delBtn.textContent = s.is_original ? "Remove" : "Undo";
+      delBtn.textContent = "Remove";
       delBtn.addEventListener("click", () => removeStation(s.id));
 
       actions.appendChild(delBtn);
@@ -745,7 +745,6 @@
       .join("");
 
     const colors = state.rgbColors.map(([r, g, b]) => `rgb(${r}, ${g}, ${b})`);
-    console.log("Colors", state.rgbColors)
     const stops = [];
     colors.forEach((color, i) => {
       const start = (i / colors.length) * 100;
@@ -753,7 +752,6 @@
 
       stops.push(`${color} ${start}%`, `${color} ${end}%`);
     });
-    console.log("Stops", stops)
     const legendBar = document.querySelector(".legend-bar");
     legendBar.style.background = `linear-gradient(to right, ${stops.join(", ")})`;
 

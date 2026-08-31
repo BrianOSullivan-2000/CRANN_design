@@ -28,10 +28,6 @@ def _session_id() -> str:
     return session["sd_session_id"]
 
 
-def _station_label(base, east, north):
-    return base.station_names.get((round(east), round(north)))
-
-
 def _network_payload(base, st: state_mod.SessionState):
     coords = change_projection(
         np.column_stack((
@@ -46,15 +42,14 @@ def _network_payload(base, st: state_mod.SessionState):
         east, north = float(st.network["east"].iloc[i]), float(st.network["north"].iloc[i])
         stations.append({
             "id": station_id,
-            "is_original": station_id.startswith("stno "),
+            "label": station_id,
+            "is_original": station_id.startswith("STNO "),
             "lat": float(lats[i]),
             "lon": float(lons[i]),
             "east": east,
             "north": north,
-            "label": _station_label(base, east, north),
         })
 
-    print(st.station_ids)
     return stations
 
 
@@ -130,11 +125,10 @@ def api_add_station():
     st.station_ids.append(station_id)
     st.added_count += 1
 
-
     return jsonify({
         "station": {
             "id": station_id, "is_original": False,
-            "lat": lat, "lon": lon, "east": east, "north": north, "label": None,
+            "lat": lat, "lon": lon, "east": east, "north": north, "label": station_id,
         },
         "raster": base.raster.build(st.grid["DI"].to_numpy()),
         "stats": _stats(st, base),
@@ -143,6 +137,7 @@ def api_add_station():
 
 @bp.route("/api/stations/<station_id>", methods=["DELETE"])
 def api_remove_station(station_id):
+
     base = _base()
     st = state_mod.get_session(_session_id(), base)
 
@@ -164,6 +159,7 @@ def api_remove_station(station_id):
     st.grid["DI"] = di_values
     st.network = new_network.reset_index(drop=True)
     st.station_ids.pop(idx)
+    _station_id = state_mod.previous_station_id()
     st.removed_count += 1
 
     return jsonify({

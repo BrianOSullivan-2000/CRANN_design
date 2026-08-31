@@ -106,6 +106,9 @@ def update_DI(station_coords, grid, DI_avrg,
 
     # Can remove a station
     if remove:
+
+        network_info = network_info.drop(["stno"], axis=1, errors="ignore")
+        
         if network_info is None:
             raise ValueError("Need data for all stations when removing from network")
 
