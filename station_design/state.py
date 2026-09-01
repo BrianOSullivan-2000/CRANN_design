@@ -11,16 +11,17 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-_current_id = 0
+_current_ids = [0]
 
 
 @dataclass
 class SessionState:
-    grid: "pd.DataFrame"          # working copy: [east, north, DI, <features>]
-    network: "pd.DataFrame"       # working copy: [east, north, <features>]
+    grid: "pd.DataFrame"
+    network: "pd.DataFrame"
     di_avrg: float
-    station_ids: list             # station_ids[i] corresponds to network.iloc[i]
-    removed_original: dict = field(default_factory=dict)   # station_id -> row (for undo)
+    station_ids: list
+    station_names: list
+    removed_original: dict = field(default_factory=dict)
     added_count: int = 0
     removed_count: int = 0
 
@@ -29,11 +30,14 @@ _SESSIONS: dict[str, SessionState] = {}
 
 
 def init_session(session_id: str, base) -> SessionState:
+    network = base.network.copy()
+    network = network.drop(["stno", "location"], axis=1, errors="ignore")
     state = SessionState(
         grid=base.grid.copy(),
-        network=base.network.copy().reset_index(drop=True),
+        network=network,
         di_avrg=base.di_avrg,
         station_ids=[f"STNO {i}" for i in base.network["stno"].tolist()],
+        station_names=[location for location in base.network["location"].tolist()]
     )
     _SESSIONS[session_id] = state
     return state
@@ -46,18 +50,18 @@ def get_session(session_id: str, base) -> SessionState:
 
 
 def reset_session(session_id: str, base) -> SessionState:
-    global _current_id
-    _current_id = 0
+    global _current_ids
+    _current_ids = []
     return init_session(session_id, base)
 
 
 def next_station_id() -> str:
-    global _current_id
-    _current_id += 1
-    return f"Candidate {_current_id}"
+    current_id = next(i for i in range(len(_current_ids) + 1) if i not in _current_ids)
+    _current_ids.insert(current_id, current_id)
+
+    return f"Candidate {current_id}"
 
 
-def previous_station_id() -> str:
-    global _current_id
-    _current_id -= 1
-    return f"Candidate {_current_id}"
+def remove_station_id(current_id = None) -> str:
+    if current_id.startswith("Candidate "):
+        _current_ids.remove(int(current_id.split()[-1]))

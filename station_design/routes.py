@@ -42,8 +42,8 @@ def _network_payload(base, st: state_mod.SessionState):
         east, north = float(st.network["east"].iloc[i]), float(st.network["north"].iloc[i])
         stations.append({
             "id": station_id,
-            "label": station_id,
-            "is_original": station_id.startswith("STNO "),
+            "label": None if st.station_names[i] != st.station_names[i] else st.station_names[i],
+            "isOriginal": station_id.startswith("STNO "),
             "lat": float(lats[i]),
             "lon": float(lons[i]),
             "east": east,
@@ -105,7 +105,7 @@ def api_add_station():
         lat, lon = float(payload["lat"]), float(payload["lon"])
     except (KeyError, TypeError, ValueError):
         return jsonify({"error": "Expected numeric 'lat' and 'lon'."}), 400
-
+    input_label = payload["inputLabel"]
     east, north = change_projection(
         (lon, lat), 
         source_crs=WGS84_EPSG, target_crs=IRISH_GRID_EPSG
@@ -114,21 +114,24 @@ def api_add_station():
 
     try:
         di_values, new_network, _changed_idx = update_DI(
-            coords, st.grid, st.di_avrg, network_info=st.network, remove=False
+            coords, st.grid, st.di_avrg, st.network, remove=False
         )
     except Exception as exc:  # noqa: BLE001 - surface a clean message to the UI
         return jsonify({"error": f"Could not add station: {exc}"}), 400
 
     station_id = state_mod.next_station_id()
+    input_label = station_id if input_label is None else input_label
+
     st.grid["DI"] = di_values
     st.network = new_network.reset_index(drop=True)
     st.station_ids.append(station_id)
+    st.station_names.append(station_id)
     st.added_count += 1
 
     return jsonify({
         "station": {
-            "id": station_id, "is_original": False,
-            "lat": lat, "lon": lon, "east": east, "north": north, "label": station_id,
+            "id": station_id, "isOriginal": False,
+            "lat": lat, "lon": lon, "east": east, "north": north, "label": input_label,
         },
         "raster": base.raster.build(st.grid["DI"].to_numpy()),
         "stats": _stats(st, base),
@@ -151,15 +154,16 @@ def api_remove_station(station_id):
 
     try:
         di_values, new_network, _changed_idx = update_DI(
-            coords, st.grid, st.di_avrg, network_info=st.network, remove=True
+            coords, st.grid, st.di_avrg, st.network, remove=True
         )
     except Exception as exc:  # noqa: BLE001
         return jsonify({"error": f"Could not remove station: {exc}"}), 400
 
     st.grid["DI"] = di_values
     st.network = new_network.reset_index(drop=True)
-    st.station_ids.pop(idx)
-    _station_id = state_mod.previous_station_id()
+    station_id = st.station_ids.pop(idx)
+    _station_name = st.station_names.pop(idx)
+    state_mod.remove_station_id(station_id)
     st.removed_count += 1
 
     return jsonify({
@@ -167,6 +171,26 @@ def api_remove_station(station_id):
         "raster": base.raster.build(st.grid["DI"].to_numpy()),
         "stats": _stats(st, base),
     })
+
+
+@bp.route("/api/stations/<station_id>", methods=["PATCH"])
+def api_update_station(station_id):
+
+    print("is this thing on?")
+    base = _base()
+    st = state_mod.get_session(_session_id(), base)
+
+    try:
+        idx = st.station_ids.index(station_id)
+    except ValueError:
+        return jsonify({"error": "Station not found."}), 404
+    
+    payload = request.get_json(force=True) or {}
+
+    station_label = payload.get("label")
+    st.station_names[idx] = station_label
+
+    return jsonify({"success": True})
 
 
 @bp.route("/api/reset", methods=["POST"])

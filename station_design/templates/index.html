@@ -151,6 +151,10 @@
       vertical-align: middle;
   }
 
+  .leaflet-tooltip {
+    font-size: 12px;
+  }
+
   /* ---------- Sidebar Sections ---------- */
   .section {
     padding: 12px 14px;
@@ -175,11 +179,13 @@
   /* ---------- Inputs & Controls ---------- */
   .row-inputs {
     display: grid;
-    grid-template-columns: 1fr 1fr auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
     gap: 4px;
   }
 
   input[type="text"] {
+    box-sizing: border-box;
+    width: 100%;
     font-family: var(--font);
     font-size: 12px;
     background: #ffffff;
@@ -287,11 +293,11 @@
   }
 
   .data-item.STNO {
-    border-left: 3px solid #475569;
+    border-left: 6px solid #475569;
   }
 
   .data-item.Candidate {
-    border-left: 3px solid #b45309;
+    border-left: 6px solid #b45309;
   }
 
   .data-item-header {
@@ -348,6 +354,14 @@
   }
   .map-sq-orig { background: #334155; }
   .map-sq-new { background: #b45309; }
+  .map-star-marker {
+      color: #FFD700;
+      font-size: 40px;
+      line-height: 40px;
+      text-align: center;
+      -webkit-text-stroke: 2px #333;
+  }
+
 </style>
 </head>
 <body>
@@ -371,10 +385,11 @@
     <aside id="sidebar">
 
       <section class="section">
-        <div class="section-title">Add by Coordinates</div>
-        <div class="row-inputs">
+        <div class="section-title" id="add-coords-section">Add by Coordinates</div>
+        <div class="row-inputs" id="add-coords-controls">
           <input type="text" id="input-lat" placeholder="Latitude" inputmode="decimal">
           <input type="text" id="input-lon" placeholder="Longitude" inputmode="decimal">
+          <input type="text" id="input-label" placeholder="Station Name" inputmode="decimal">
           <button id="btn-add-coords" class="ui-btn" type="button">Add</button>
         </div>
         <p class="field-desc" id="mode-hint">Click anywhere on the map to place a candidate station.</p>
@@ -389,7 +404,11 @@
               <td class="metrics-val" id="stat-count">–</td>
             </tr>
             <tr>
-              <td class="metrics-label">Mean Dissimilarity</td>
+              <td class="metrics-label">Total Dissimilarity Index</td>
+              <td class="metrics-val" id="stat-total">–</td>
+            </tr>
+            <tr>
+              <td class="metrics-label">Mean Dissimilarity Index</td>
               <td class="metrics-val" id="stat-mean">–</td>
             </tr>
             <tr>
@@ -550,16 +569,25 @@
     state.ctx.putImageData(state.imageData, 0, 0);
   }
 
-  function markerIcon(isOriginal) {
-    return L.divIcon({
-      className: `map-sq-marker ${isOriginal ? "map-sq-orig" : "map-sq-new"}`,
-      iconSize: [8, 8],
-    });
+  function markerIcon(isOriginal, highlighted = false) {
+      if (highlighted) {
+          return L.divIcon({
+              className: "map-star-marker",
+              html: "★",
+              iconSize: [40, 40],
+              iconAnchor: [10, 10],
+          });
+      }
+
+      return L.divIcon({
+          className: `map-sq-marker ${isOriginal ? "map-sq-orig" : "map-sq-new"}`,
+          iconSize: [8, 8],
+      });
   }
 
   function addStationMarker(station) {
     const marker = L.marker([station.lat, station.lon], {
-      icon: markerIcon(station.is_original),
+      icon: markerIcon(station.isOriginal),
     }).addTo(state.map);
 
     marker.on("click", () => {
@@ -567,7 +595,11 @@
     });
 
     const label = station.label ? `${station.label}` : "";
-    marker.bindTooltip(`${label}`);
+    marker.bindTooltip(
+      station.isOriginal
+        ? (station.label ? `${station.id} (${station.label})` : station.id)
+        : station.label
+    );
 
     state.stations.set(station.id, Object.assign({ marker }, station));
     renderStationList();
@@ -581,21 +613,68 @@
     renderStationList();
   }
 
+  function makeStationNameEditable(s, info) {
+    if (s.isOriginal) {
+        return;
+    }
+    info.addEventListener("click", () => {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.value = s.label;
+
+        info.textContent = "";
+        info.appendChild(input);
+
+        input.focus();
+
+        input.addEventListener("keydown", async (e) => {
+          if (e.key === "Enter") {
+
+            const newLabel = input.value;
+            
+            const result = await api(`/api/stations/${s.id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ label: newLabel }),
+            });
+
+            s.label = newLabel;
+            renderStationList();
+            s.marker.setTooltipContent(s.label);
+          }
+        });
+    });
+  }
+
   function renderStationList() {
     const container = document.getElementById("station-list");
     container.innerHTML = "";
-    const rows = Array.from(state.stations.values()).sort((a, b) => a.is_original === b.is_original ? 0 : (a.is_original ? 1 : -1));
+    const rows = Array.from(state.stations.values()).sort((a, b) => {
+        if (a.isOriginal !== b.isOriginal) {
+            return a.isOriginal ? 1 : -1;
+        }
+
+        return a.id.localeCompare(b.id);
+    });
 
     for (const s of rows) {
       const item = document.createElement("div");
-      item.className = "data-item " + (s.is_original ? "STNO" : "Candidate");
+
+    item.addEventListener("mouseenter", () => {
+        s.marker.setIcon(markerIcon(s.isOriginal, true));
+    });
+    item.addEventListener("mouseleave", () => {
+        s.marker.setIcon(markerIcon(s.isOriginal, false));
+    });
+
+      item.className = "data-item " + (s.isOriginal ? "STNO" : "Candidate");
 
       const header = document.createElement("div");
       header.className = "data-item-header";
 
       const info = document.createElement("span");
       info.className = "item-coords";
-      info.textContent = `${s.label}    (${s.east.toFixed(0)}, ${s.north.toFixed(0)})`;
+      info.textContent = s.isOriginal ? `${s.id} (${s.label})` : s.label
+      makeStationNameEditable(s, info);
 
       const actions = document.createElement("div");
       actions.className = "item-actions";
@@ -618,13 +697,14 @@
   function renderStats(stats) {
     document.getElementById("stat-count").textContent = stats.station_count;
     document.getElementById("stat-mean").textContent = stats.mean_di.toFixed(3);
+    document.getElementById("stat-total").textContent = stats.total_di.toFixed(0);
     const delta = (stats.total_di - stats.total_baseline_di) * 100 / stats.total_di;
     const deltaEl = document.getElementById("stat-delta");
     deltaEl.textContent = (delta <= 0 ? "" : "+") + delta.toFixed(3) + "%";
     deltaEl.style.color = delta < 0 ? "#15803d" : (delta > 0 ? "#b91c1c" : "inherit");
   }
 
-  async function addStationAt(lat, lon) {
+  async function addStationAt(lat, lon, inputLabel = null) {
     if (state.busy) return;
     state.busy = true;
     document.body.classList.add("busy");
@@ -632,7 +712,7 @@
     try {
       const result = await api("/api/stations", {
         method: "POST",
-        body: JSON.stringify({ lat, lon }),
+        body: JSON.stringify({ lat, lon, inputLabel }),
       });
       paintFullRaster(result.raster);
       addStationMarker(result.station);
@@ -692,6 +772,9 @@
     document.getElementById("mode-hint").textContent = mode === "add"
       ? "Click anywhere on the map to place a candidate station."
       : "Click a station marker to remove it from the active network.";
+
+    document.getElementById("add-coords-section").style.display = mode === "add" ? "" : "none";
+    document.getElementById("add-coords-controls").style.display = mode === "add" ? "" : "none";
   }
 
   async function boot() {
@@ -765,11 +848,12 @@
     document.getElementById("btn-add-coords").addEventListener("click", () => {
       const lat = parseFloat(document.getElementById("input-lat").value);
       const lon = parseFloat(document.getElementById("input-lon").value);
+      const inputLabel = document.getElementById("input-label").value;
       if (Number.isNaN(lat) || Number.isNaN(lon)) {
         showError("Please enter valid decimal coordinates.");
         return;
       }
-      addStationAt(lat, lon);
+      addStationAt(lat, lon, inputLabel);
     });
 
     document.getElementById("btn-reset").addEventListener("click", resetAll);

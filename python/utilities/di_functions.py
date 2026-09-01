@@ -93,8 +93,8 @@ def sample_new_location(new_coords, grid):
     return result
 
 
-def update_DI(station_coords, grid, DI_avrg,
-              station_info=None, network_info=None, remove=False):
+def update_DI(station_coords, grid, DI_avrg, network_info,
+              station_info=None, remove=False):
 
     # Reshape to (N, 2) if only one station provided
     if station_coords.ndim == 1:
@@ -106,8 +106,6 @@ def update_DI(station_coords, grid, DI_avrg,
 
     # Can remove a station
     if remove:
-
-        network_info = network_info.drop(["stno"], axis=1, errors="ignore")
         
         if network_info is None:
             raise ValueError("Need data for all stations when removing from network")
@@ -153,6 +151,7 @@ def update_DI(station_coords, grid, DI_avrg,
         return DI_values, network_info, grid_update_idx 
 
     else:
+
         station_weighted = sample_new_location(
             station_coords,
             grid.copy()

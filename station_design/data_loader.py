@@ -9,7 +9,7 @@ Rank_Stations.py) and prepares everything the web app needs to render and update
   colours stay comparable across every add/remove the user makes in a session
 """
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import matplotlib.colors as mcolors
@@ -19,8 +19,6 @@ from rasterio.transform import array_bounds, from_bounds
 from rasterio.warp import Resampling, calculate_default_transform, reproject
 
 from di_lib import change_projection
-
-from . import station_names as station_names_mod
 
 DEFAULT_COLOR_PALETTE = ["#76aadb", "#eeeefa", "#e23e31"]
 DEFAULT_NBREAKS = 20
@@ -132,8 +130,6 @@ class NetworkData:
     di_avrg: float
     raster: GridRaster
     color_scale: ColorScale
-    station_names: dict = field(default_factory=dict)   # optional (east, north) -> label
-
 
 def _build_raster_mapping(grid: pd.DataFrame) -> GridRaster:
     east_coords = np.sort(grid["east"].unique())
@@ -193,36 +189,10 @@ def load_network_data(data_dir: str | None = None) -> NetworkData:
     raster = _build_raster_mapping(grid)
     color_scale = _build_color_scale(grid["DI"].to_numpy())
 
-    station_names = {}
-    names_path = data_dir / "station_names.csv"
-    if names_path.exists():
-        names_df = pd.read_csv(names_path)
-        label_col = "location" if "location" in names_df.columns else names_df.columns[-1]
-        for _, row in names_df.iterrows():
-            station_names[(round(row["east"]), round(row["north"]))] = row[label_col]
-
-    # If network.csv carries an stno column, prefer names pulled from Ingres (cached locally
-    # — see station_names.py) over the static CSV above, keyed the same way by (east, north).
-    if "stno" in network.columns:
-        stno_to_name = station_names_mod.load_cached_station_names()
-        if os.environ.get("STATION_DESIGN_REFRESH_NAMES") == "1":
-            try:
-                stno_to_name = station_names_mod.refresh_station_names(
-                    network["stno"].dropna().unique().tolist()
-                )
-            except Exception as exc:  # noqa: BLE001 - don't let a bad SSH/DB call block startup
-                print(f"[station_names] refresh failed, using cached/empty names: {exc}")
-        if stno_to_name:
-            for _, row in network.iterrows():
-                name = stno_to_name.get(int(row["stno"])) if pd.notna(row["stno"]) else None
-                if name:
-                    station_names[(round(row["east"]), round(row["north"]))] = name
-
     return NetworkData(
         grid=grid,
         network=network,
         di_avrg=di_avrg,
         raster=raster,
         color_scale=color_scale,
-        station_names=station_names,
     )
