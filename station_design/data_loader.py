@@ -125,8 +125,8 @@ class ColorScale:
 
 @dataclass
 class NetworkData:
-    grid: pd.DataFrame          # [east, north, DI, <weighted features>]
-    network: pd.DataFrame       # [east, north, <weighted features>]
+    grid: pd.DataFrame
+    network: pd.DataFrame
     di_avrg: float
     raster: GridRaster
     color_scale: ColorScale
@@ -174,7 +174,7 @@ def _resolve_di_avrg(path: Path, method_row: int) -> float:
     df = pd.read_csv(path)
     if "type" in df.columns and "avrg" in df.columns:
         return float(df.loc[df["type"] == "balanced", "avrg"].iloc[0])
-    # Fall back to positional access, matching Rank_Stations.py: DI_avrgs.iloc[2, 1]
+    
     return float(df.iloc[method_row, 1])
 
 
