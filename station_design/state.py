@@ -51,7 +51,7 @@ def get_session(session_id: str, base) -> SessionState:
 
 def reset_session(session_id: str, base) -> SessionState:
     global _current_ids
-    _current_ids = []
+    _current_ids = [0]
     return init_session(session_id, base)
 
 
