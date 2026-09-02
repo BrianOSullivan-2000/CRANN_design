@@ -43,8 +43,8 @@ read_from_sol <- function(sql_query_string,
     csv_text <- system(sol_command, intern = TRUE)
     df <- read_csv(paste(csv_text, collapse = "\n"))
   } else {
-    odbcConnect("climat", username, password)
-    df <- sqlQuery(sql_query_string)
+    ch <- odbcConnect("climat", username, password)
+    df <- sqlQuery(ch, sql_query_string)
     odbcClose(ch)
   }
   df

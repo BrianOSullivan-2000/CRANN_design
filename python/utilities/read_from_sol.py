@@ -1,6 +1,6 @@
+import io
 import os
 import subprocess
-import io
 
 import pandas as pd
 
@@ -23,7 +23,7 @@ conn.close()
 
     result = subprocess.run(
         ["ssh", f"{username}@sol3", command],
-        capture_output=True,
+        check=False, capture_output=True,
         text=True,
     )
 
