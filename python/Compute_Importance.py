@@ -1,16 +1,13 @@
 # %%
 import time
-import pandas as pd
+
 import numpy as np
+import pandas as pd
+import shap
 import xgboost as xgb
 
 # Setup from previous scripts #
-from Basis_Function_Setup import bfs, xgb_df
-import shap
-from Basis_Function_Setup import grid_bfs, xgb_grid
-
-
-
+from Basis_Function_Setup import bfs, grid_bfs, xgb_df, xgb_grid
 
 features = ["eastone", "northone", "points5", "dist2c",
             "n5", "e5", "w5", "s5",
@@ -54,17 +51,12 @@ def setup_xgb_data(df, features, bfs,
 def fit_xgb_model(
         Xtrain,
         y,
-        param={
-            "max_depth": 6,
-            "eta": 0.2,
-            "objective": "reg:squarederror",
-            "subsample": 0.2,
-            "colsample_bytree": 0.05,
-            "lambda": 100,
-        },
+        param=None,
         num_rounds=6000,
         Xtest=None
 ):
+    if param is None:
+        param = {"max_depth": 6, "eta": 0.2, "objective": "reg:squarederror", "subsample": 0.2, "colsample_bytree": 0.05, "lambda": 100}
     model = xgb.XGBRegressor(
         n_estimators=num_rounds,
         max_depth=param["max_depth"],

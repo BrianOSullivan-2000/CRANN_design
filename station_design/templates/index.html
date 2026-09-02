@@ -337,6 +337,16 @@
     border-color: #fca5a5;
   }
 
+  .detail-row {
+    display: flex;
+    margin: 3px 0;
+  }
+
+  .detail-row strong {
+    width: 140px;
+    flex-shrink: 0;
+  }
+
   /* Status message */
   .error-note {
     margin: 10px 14px;
@@ -659,12 +669,12 @@
     for (const s of rows) {
       const item = document.createElement("div");
 
-    item.addEventListener("mouseenter", () => {
-        s.marker.setIcon(markerIcon(s.isOriginal, true));
-    });
-    item.addEventListener("mouseleave", () => {
-        s.marker.setIcon(markerIcon(s.isOriginal, false));
-    });
+      item.addEventListener("mouseenter", () => {
+          s.marker.setIcon(markerIcon(s.isOriginal, true));
+      });
+      item.addEventListener("mouseleave", () => {
+          s.marker.setIcon(markerIcon(s.isOriginal, false));
+      });
 
       item.className = "data-item " + (s.isOriginal ? "STNO" : "Candidate");
 
@@ -679,16 +689,39 @@
       const actions = document.createElement("div");
       actions.className = "item-actions";
 
+      const detailsBtn = document.createElement("button"); 
+      detailsBtn.type = "button"; 
+      detailsBtn.className = "btn-tiny details"; 
+      detailsBtn.textContent = "Details";
+
+      const details = document.createElement("div"); 
+      details.className = "station-details"; 
+      details.style.display = "none"; 
+      details.innerHTML = `
+        <div class="detail-row"><strong>Location:</strong><span>${s.label}</span></div>
+        <div class="detail-row"><strong>Lon Lat:</strong><span>${s.lon.toFixed(2)} ${s.lat.toFixed(2)}</span></div>
+        <div class="detail-row"><strong>Easting Northing:</strong><span>${s.east.toFixed(0)} ${s.north.toFixed(0)}</span></div>
+      `;
+
+
+      detailsBtn.addEventListener("click", (event) => {
+        const isHidden = details.style.display === "none"; 
+        details.style.display = isHidden ? "block" : "none"; 
+        detailsBtn.textContent = isHidden ? "Hide" : "Details"; 
+      });
+      
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "btn-tiny del";
       delBtn.textContent = "Remove";
       delBtn.addEventListener("click", () => removeStation(s.id));
-
+      
+      actions.appendChild(detailsBtn);
       actions.appendChild(delBtn);
       header.appendChild(info);
       header.appendChild(actions);
       item.appendChild(header);
+      item.appendChild(details);
 
       container.appendChild(item);
     }
