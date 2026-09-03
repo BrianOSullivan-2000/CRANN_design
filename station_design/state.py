@@ -11,8 +11,6 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-_current_ids = [0]
-
 
 @dataclass
 class SessionState:
@@ -24,6 +22,7 @@ class SessionState:
     removed_original: dict = field(default_factory=dict)
     added_count: int = 0
     removed_count: int = 0
+    current_ids: list[int] = field(default_factory=lambda: [0])
 
 
 _SESSIONS: dict[str, SessionState] = {}
@@ -50,18 +49,16 @@ def get_session(session_id: str, base) -> SessionState:
 
 
 def reset_session(session_id: str, base) -> SessionState:
-    global _current_ids
-    _current_ids = [0]
     return init_session(session_id, base)
 
 
-def next_station_id() -> str:
-    current_id = next(i for i in range(len(_current_ids) + 1) if i not in _current_ids)
-    _current_ids.insert(current_id, current_id)
+def next_station_id(state: SessionState) -> str:
+    current_id = next(i for i in range(len(state.current_ids) + 1) if i not in state.current_ids)
+    state.current_ids.insert(current_id, current_id)
 
     return f"Candidate {current_id}"
 
 
-def remove_station_id(current_id = None) -> str:
+def remove_station_id(state: SessionState, current_id = None) -> None:
     if current_id.startswith("Candidate "):
-        _current_ids.remove(int(current_id.split()[-1]))
+        state.current_ids.remove(int(current_id.split()[-1]))

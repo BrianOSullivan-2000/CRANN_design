@@ -119,7 +119,7 @@ def api_add_station():
     except Exception as exc:  # noqa: BLE001 - surface a clean message to the UI
         return jsonify({"error": f"Could not add station: {exc}"}), 400
 
-    station_id = state_mod.next_station_id()
+    station_id = state_mod.next_station_id(st)
     input_label = station_id if input_label is None else input_label
 
     st.grid["DI"] = di_values
@@ -163,7 +163,7 @@ def api_remove_station(station_id):
     st.network = new_network.reset_index(drop=True)
     station_id = st.station_ids.pop(idx)
     _station_name = st.station_names.pop(idx)
-    state_mod.remove_station_id(station_id)
+    state_mod.remove_station_id(st, station_id)
     st.removed_count += 1
 
     return jsonify({

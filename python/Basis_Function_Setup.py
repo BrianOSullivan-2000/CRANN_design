@@ -1,11 +1,9 @@
 # %%
 import numpy as np
 import pandas as pd
-from utilities import make_mesh
-from utilities import add_basis_functions
-from Data_Setup import island_outline, grid, rain_data
+from Data_Setup import grid, island_outline, rain_data
 from scipy.spatial import cKDTree
-
+from utilities import add_basis_functions, make_mesh
 
 nodes58 = make_mesh(island_outline, grid, a = 0.1, q = 30, 
                     buffer = 0, simplify = 10000, plot = False)
