@@ -300,6 +300,11 @@
     border-left: 6px solid #b45309;
   }
 
+  .data-item.removed {
+    opacity: 0.5;
+    filter: grayscale(100%);
+  }
+
   .data-item-header {
     display: flex;
     align-items: center;
@@ -362,8 +367,9 @@
     border: 1px solid #ffffff;
     box-shadow: 0 1px 3px rgba(0,0,0,0.3);
   }
-  .map-sq-orig { background: #334155; }
+  .map-sq-orig { background: #212b38; }
   .map-sq-new { background: #b45309; }
+  .map-sq-removed { background: #757575; }
   .map-star-marker {
       color: #FFD700;
       font-size: 40px;
@@ -464,6 +470,7 @@
     breaks: [],
     colors: [],
     stations: new Map(),
+    removed_stations: new Map(),
     rasterVisible: true,
     busy: false,
   };
@@ -579,12 +586,17 @@
     state.ctx.putImageData(state.imageData, 0, 0);
   }
 
-  function markerIcon(isOriginal, highlighted = false) {
+  function markerIcon(isOriginal, highlighted = false, removed = false) {
       if (highlighted) {
           return L.divIcon({
               className: "map-star-marker",
               html: "★",
               iconSize: [30, 30],
+          });
+      } else if (removed) {
+          return L.divIcon({
+              className: "map-sq-marker map-sq-removed",
+              iconSize: [8, 8],
           });
       }
 
@@ -610,16 +622,25 @@
         : station.label
     );
 
-    state.stations.set(station.id, Object.assign({ marker }, station));
+    state.stations.set(
+      station.id, 
+      Object.assign({ marker, removed: false }, station)
+    );
+
     renderStationList();
   }
 
   function removeStationMarker(id) {
-    const entry = state.stations.get(id);
-    if (!entry) return;
-    state.map.removeLayer(entry.marker);
-    state.stations.delete(id);
-    renderStationList();
+      const entry = state.stations.get(id);
+      if (!entry) return;
+      if (entry.isOriginal) {
+        entry.removed = true;
+        entry.marker.setIcon(markerIcon(entry.isOriginal, false, true));
+      } else {
+        state.map.removeLayer(entry.marker);
+        state.stations.delete(id);
+      }
+      renderStationList();
   }
 
   function makeStationNameEditable(s, info) {
@@ -661,7 +682,9 @@
         if (a.isOriginal !== b.isOriginal) {
             return a.isOriginal ? 1 : -1;
         }
-
+        if (a.removed !== b.removed) {
+            return a.removed ? 1 : -1;
+        }
         return parseInt(a.id, 10) - parseInt(b.id, 10);
     });
     
@@ -669,20 +692,22 @@
       const item = document.createElement("div");
 
       item.addEventListener("mouseenter", () => {
-          s.marker.setIcon(markerIcon(s.isOriginal, true));
+          s.marker.setIcon(markerIcon(s.isOriginal, true, s.removed));
       });
       item.addEventListener("mouseleave", () => {
-          s.marker.setIcon(markerIcon(s.isOriginal, false));
+          s.marker.setIcon(markerIcon(s.isOriginal, false, s.removed));
       });
 
-      item.className = "data-item " + (s.isOriginal ? "STNO" : "Candidate");
+      item.className = "data-item " + (s.isOriginal ? "STNO" : "Candidate") + (s.removed ? " removed" : "");
 
       const header = document.createElement("div");
       header.className = "data-item-header";
 
       const info = document.createElement("span");
       info.className = "item-coords";
-      info.textContent = s.isOriginal ? `${s.id} (${s.label})` : s.label
+      info.textContent = s.isOriginal
+        ? (s.label === null ? `STNO ${s.id}` : `STNO ${s.id} (${s.label})`)
+        : s.label;
       makeStationNameEditable(s, info);
 
       const actions = document.createElement("div");
@@ -696,7 +721,6 @@
       const details = document.createElement("div"); 
       details.className = "station-details"; 
       details.style.display = "none";
-
       details.innerHTML = `
         <div class="detail-row"><strong>Location:</strong><span>${s.label}</span></div>
         <div class="detail-row"><strong>Lon Lat:</strong><span>${s.lon.toFixed(2)} ${s.lat.toFixed(2)}</span></div>
@@ -713,8 +737,13 @@
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "btn-tiny del";
-      delBtn.textContent = "Remove";
-      delBtn.addEventListener("click", () => removeStation(s.id));
+      if (s.removed) {
+          delBtn.textContent = "Add";
+          delBtn.addEventListener("click", () => addStationAt(s.lat, s.lon, s.label, s.id));
+      } else {
+          delBtn.textContent = "Remove";
+          delBtn.addEventListener("click", () => removeStation(s.id));
+      }
       
       actions.appendChild(detailsBtn);
       actions.appendChild(delBtn);
@@ -737,7 +766,7 @@
     deltaEl.style.color = delta < 0 ? "#15803d" : (delta > 0 ? "#b91c1c" : "inherit");
   }
 
-  async function addStationAt(lat, lon, inputLabel = null) {
+  async function addStationAt(lat, lon, inputLabel = null, id = null) {
     if (state.busy) return;
     state.busy = true;
     document.body.classList.add("busy");
@@ -745,11 +774,19 @@
     try {
       const result = await api("/api/stations", {
         method: "POST",
-        body: JSON.stringify({ lat, lon, inputLabel }),
+        body: JSON.stringify({ lat, lon, inputLabel, id}),
       });
       paintFullRaster(result.raster);
-      console.log(result.station);
-      addStationMarker(result.station);
+
+      if (id !== null){
+        const entry = state.stations.get(id);
+        entry.removed = false;
+        entry.marker.setIcon(markerIcon(true, false, false));
+        renderStationList();
+      } else{
+        addStationMarker(result.station);
+      }
+      
       renderStats(result.stats);
     } catch (err) {
       showError(err.message);

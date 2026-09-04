@@ -151,12 +151,13 @@ def update_DI(station_coords, grid, DI_avrg, network_info,
 
     else:
 
-        station_weighted = sample_new_location(
-            station_coords,
-            grid.copy()
-        )
         if station_info is not None:
-            station_weighted.update(station_info)
+            station_weighted = station_info
+        else:
+            station_weighted = sample_new_location(
+                station_coords,
+                grid.copy()
+            )
         
         station_grid_DI = cdist(
             station_weighted, 

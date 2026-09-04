@@ -104,26 +104,48 @@ def api_add_station():
     except (KeyError, TypeError, ValueError):
         return jsonify({"error": "Expected numeric 'lat' and 'lon'."}), 400
     input_label = payload["inputLabel"]
-    east, north = change_projection(
-        (lon, lat), 
-        source_crs=WGS84_EPSG, target_crs=IRISH_GRID_EPSG
-    )
+    stno = payload.get("id")
+
+    if stno is not None:
+        station_info = base.network[base.network["stno"] == stno].copy()
+        station_meta = station_info[["stno", "location", "elev", "original"]].iloc[0]
+        east, north = int(station_info["east"].iloc[0]), int(station_info["north"].iloc[0])
+        station_info = station_info.drop(["stno", "east", "north", "location", "elev", "original"], axis=1, errors="ignore")
+        
+    else:
+        station_info = None
+        east, north = change_projection(
+            (lon, lat), 
+            source_crs=WGS84_EPSG, target_crs=IRISH_GRID_EPSG
+        )
+
     coords = np.array([[east, north]])
+
 
     try:
         di_values, new_network, _changed_idx = update_DI(
             coords, 
             st.grid.drop(["elev"], axis=1, errors="ignore"), 
             st.di_avrg, 
-            st.network.drop(["stno", "location", "elev", "original"], axis=1, errors="ignore"), 
+            st.network.drop(["stno", "location", "elev", "original"], axis=1, errors="ignore"),
+            station_info=station_info,
             remove=False
         )
     except Exception as exc:  # noqa: BLE001 - surface a clean message to the UI
         return jsonify({"error": f"Could not add station: {exc}"}), 400
 
-    elev = sample_new_location(coords, st.grid[["east", "north", "elev"]]).iloc[0]["elev"]
-    station_id = state_mod.next_station_id(st)
-    input_label = station_id if input_label is None else input_label
+    if stno is not None:
+        elev = station_meta["elev"]
+        is_original = station_meta["original"]
+        station_id = station_meta["stno"]
+        input_label = station_meta["location"]
+        if pd.isna(input_label):
+            input_label = None
+    else:
+        elev = sample_new_location(coords, st.grid[["east", "north", "elev"]]).iloc[0]["elev"]
+        is_original = False
+        station_id = state_mod.next_station_id(st)
+        input_label = station_id if input_label is None else input_label
 
     new_network = new_network.reset_index(drop=True)
     new_network.insert(
@@ -132,7 +154,7 @@ def api_add_station():
     )
     new_network.insert(
         0, "original",
-        pd.concat([st.network["original"], pd.Series([False])], ignore_index=True)
+        pd.concat([st.network["original"], pd.Series([is_original])], ignore_index=True)
     )
     new_network.insert(
         0, "stno",
@@ -147,7 +169,7 @@ def api_add_station():
 
     return jsonify({
         "station": {
-            "id": station_id, "isOriginal": False,
+            "id": station_id, "isOriginal": bool(is_original),
             "lat": lat, "lon": lon, 
             "east": east, "north": north, 
             "label": input_label,
@@ -198,19 +220,12 @@ def api_remove_station(station_id):
 @bp.route("/api/stations/<station_id>", methods=["PATCH"])
 def api_update_station(station_id):
 
-    print("is this thing on?")
     base = _base()
     st = state_mod.get_session(_session_id(), base)
-
-    try:
-        idx = st.station_ids.index(station_id)
-    except ValueError:
-        return jsonify({"error": "Station not found."}), 404
     
     payload = request.get_json(force=True) or {}
-
     station_label = payload.get("label")
-    st.station_names[idx] = station_label
+    st.network.loc[st.network["stno"] == station_id, "location"] = station_label
 
     return jsonify({"success": True})
 
