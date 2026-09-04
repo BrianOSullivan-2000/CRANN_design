@@ -104,6 +104,7 @@ def api_add_station():
     except (KeyError, TypeError, ValueError):
         return jsonify({"error": "Expected numeric 'lat' and 'lon'."}), 400
     input_label = payload["inputLabel"]
+    elev = payload.get("elev")
     stno = payload.get("id")
 
     if stno is not None:
@@ -142,7 +143,8 @@ def api_add_station():
         if pd.isna(input_label):
             input_label = None
     else:
-        elev = sample_new_location(coords, st.grid[["east", "north", "elev"]]).iloc[0]["elev"]
+        if elev is None:
+            elev = sample_new_location(coords, st.grid[["east", "north", "elev"]]).iloc[0]["elev"]
         is_original = False
         station_id = state_mod.next_station_id(st)
         input_label = station_id if input_label is None else input_label
