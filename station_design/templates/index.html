@@ -616,16 +616,15 @@
       if (state.mode === "remove") removeStation(station.id);
     });
 
-    const label = station.label ? `${station.label}` : "";
     marker.bindTooltip(
       station.isOriginal
         ? (station.label ? `STNO ${station.id} (${station.label})` : `STNO ${station.id}`)
-        : station.label
+        : (station.label === null ? `${station.id}` : `${station.id} (${station.label})`)
     );
 
     state.stations.set(
       station.id, 
-      Object.assign({ marker, removed: false }, station)
+      Object.assign({ marker, removed: false, extraComments: null }, station)
     );
 
     renderStationList();
@@ -644,51 +643,92 @@
       renderStationList();
   }
 
-  function makeStationNameEditable(s, info) {
-    if (s.isOriginal) {
-        return;
+  function makeEditable(s, info, entryType) {
+
+    if (s.isOriginal && ["id", "label", "elev"].includes(entryType)) {
+      return;
     }
+    
+    let input;
+    const station_id = s.id;
+
     info.addEventListener("click", () => {
-        const input = document.createElement("input");
+
+      if (info.tagName === "INPUT") {
+        input = info;
+        input.focus();
+      } else {
+        input = document.createElement("input");
         input.type = "text";
-        input.value = s.label;
+        input.value = info.textContent;
 
         info.textContent = "";
         info.appendChild(input);
 
         input.focus();
+      }
 
-        input.addEventListener("keydown", async (e) => {
-          if (e.key === "Enter") {
+      input.addEventListener("keydown", async (e) => {
+        if (e.key === "Enter") {
 
-            const newLabel = input.value;
-            
-            const result = await api(`/api/stations/${s.id}`, {
-              method: "PATCH",
-              body: JSON.stringify({ label: newLabel }),
-            });
+          let newValue = input.value;
 
-            s.label = newLabel;
-            renderStationList();
-            s.marker.setTooltipContent(s.label);
+          if(entryType == "elev"){
+            newValue = parseFloat(newValue);
+            if (Number.isNaN(newValue)) {
+              showError("Please enter numeric value.");
+              return;
+            }
           }
-        });
+
+          if (entryType == "id") {
+            if (state.stations.has(newValue) && newValue !== station_id) {
+              alert(`Station ID "${newValue}" already exists.`);
+              return;
+            }
+            s.id = newValue;
+            state.stations.delete(station_id);
+            state.stations.set(s.id, s);
+
+          } else {
+            s[entryType] = newValue;
+          }
+
+          if (["id", "label", "elev"].includes(entryType)) {
+            const result = await api(`/api/stations/${station_id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ entry_type: entryType, value: newValue }),
+            });
+          }
+
+          info.textContent = newValue;
+
+          if (["id", "label"].includes(entryType)) {
+            s.marker.setTooltipContent(
+              s.label === null ? `${s.id}` : `${s.id} (${s.label})`
+            );
+          }
+        }
+      });
     });
   }
 
   function renderStationList() {
     const container = document.getElementById("station-list");
     container.innerHTML = "";
+
     const rows = Array.from(state.stations.values()).sort((a, b) => {
         if (a.isOriginal !== b.isOriginal) {
             return a.isOriginal ? 1 : -1;
         }
+
         if (a.removed !== b.removed) {
             return a.removed ? 1 : -1;
         }
-        return parseInt(a.id, 10) - parseInt(b.id, 10);
+
+        return a.id.localeCompare(b.id, undefined, { numeric: true });
     });
-    
+
     for (const s of rows) {
       const item = document.createElement("div");
 
@@ -708,8 +748,8 @@
       info.className = "item-coords";
       info.textContent = s.isOriginal
         ? (s.label === null ? `STNO ${s.id}` : `STNO ${s.id} (${s.label})`)
-        : s.label;
-      makeStationNameEditable(s, info);
+        : (s.label === null ? `${s.id}` : `${s.id} (${s.label})`);
+      makeEditable(s, info, "id");
 
       const actions = document.createElement("div");
       actions.className = "item-actions";
@@ -722,12 +762,34 @@
       const details = document.createElement("div"); 
       details.className = "station-details"; 
       details.style.display = "none";
+
       details.innerHTML = `
-        <div class="detail-row"><strong>Location:</strong><span>${s.label}</span></div>
-        <div class="detail-row"><strong>Lon Lat:</strong><span>${s.lon.toFixed(2)} ${s.lat.toFixed(2)}</span></div>
-        <div class="detail-row"><strong>Easting Northing:</strong><span>${s.east.toFixed(0)} ${s.north.toFixed(0)}</span></div>
-        <div class="detail-row"><strong>Elevation:</strong><span>${s.elev.toFixed(1)}</span></div>
+        <div class="detail-row">
+          <strong>Location:</strong>
+          <span class="detail-label">${s.label ?? ""}</span>
+        </div>
+
+        <div class="detail-row">
+          <strong>Lon Lat:</strong>
+          <span>${s.lon.toFixed(2)} ${s.lat.toFixed(2)}</span>
+        </div>
+
+        <div class="detail-row">
+          <strong>Easting Northing:</strong>
+          <span>${s.east.toFixed(0)} ${s.north.toFixed(0)}</span>
+        </div>
+
+        <div class="detail-row">
+          <strong>Elevation:</strong>
+          <span class="detail-elev">${s.elev.toFixed(1)}</span>
+        </div>
       `;
+
+      const labelInfo = details.querySelector(".detail-label");
+      makeEditable(s, labelInfo, "label");
+
+      const elevInfo = details.querySelector(".detail-elev");
+      makeEditable(s, elevInfo, "elev");
 
       detailsBtn.addEventListener("click", (event) => {
         const isHidden = details.style.display === "none"; 

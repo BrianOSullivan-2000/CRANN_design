@@ -147,7 +147,6 @@ def api_add_station():
             elev = sample_new_location(coords, st.grid[["east", "north", "elev"]]).iloc[0]["elev"]
         is_original = False
         station_id = state_mod.next_station_id(st)
-        input_label = station_id if input_label is None else input_label
 
     new_network = new_network.reset_index(drop=True)
     new_network.insert(
@@ -226,9 +225,15 @@ def api_update_station(station_id):
     st = state_mod.get_session(_session_id(), base)
     
     payload = request.get_json(force=True) or {}
-    station_label = payload.get("label")
-    st.network.loc[st.network["stno"] == station_id, "location"] = station_label
+    entry_type = {
+        "id": "stno",
+        "label": "location",
+        "elev": "elev"
+    }[payload.get("entry_type")]
+    new_value = payload.get("value")
 
+    st.network.loc[st.network["stno"] == station_id, entry_type] = new_value
+    
     return jsonify({"success": True})
 
 
