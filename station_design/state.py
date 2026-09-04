@@ -7,7 +7,7 @@ stepping on each other. State lives in server memory (a plain dict), which is en
 an internal exploration tool — see the README for the multi-worker caveat before deploying
 behind more than one Gunicorn worker.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import pandas as pd
 
@@ -17,12 +17,6 @@ class SessionState:
     grid: "pd.DataFrame"
     network: "pd.DataFrame"
     di_avrg: float
-    station_ids: list
-    station_names: list
-    removed_original: dict = field(default_factory=dict)
-    added_count: int = 0
-    removed_count: int = 0
-    current_ids: list[int] = field(default_factory=lambda: [0])
 
 
 _SESSIONS: dict[str, SessionState] = {}
@@ -30,13 +24,10 @@ _SESSIONS: dict[str, SessionState] = {}
 
 def init_session(session_id: str, base) -> SessionState:
     network = base.network.copy()
-    network = network.drop(["stno", "location"], axis=1, errors="ignore")
     state = SessionState(
         grid=base.grid.copy(),
         network=network,
         di_avrg=base.di_avrg,
-        station_ids=[f"STNO {i}" for i in base.network["stno"].tolist()],
-        station_names=[location for location in base.network["location"].tolist()]
     )
     _SESSIONS[session_id] = state
     return state
@@ -53,12 +44,17 @@ def reset_session(session_id: str, base) -> SessionState:
 
 
 def next_station_id(state: SessionState) -> str:
-    current_id = next(i for i in range(len(state.current_ids) + 1) if i not in state.current_ids)
-    state.current_ids.insert(current_id, current_id)
+    station_ids = state.network["stno"]
+
+    candidate_numbers = [
+        int(station_id.removeprefix("Candidate "))
+        for station_id in station_ids
+        if station_id.startswith("Candidate ")
+    ]
+
+    current_id = next(
+        i for i in range(1, len(candidate_numbers) + 2)
+        if i not in candidate_numbers
+    )
 
     return f"Candidate {current_id}"
-
-
-def remove_station_id(state: SessionState, current_id = None) -> None:
-    if current_id.startswith("Candidate "):
-        state.current_ids.remove(int(current_id.split()[-1]))

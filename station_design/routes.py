@@ -1,9 +1,10 @@
 import uuid
 
 import numpy as np
+import pandas as pd
 from flask import Blueprint, current_app, jsonify, render_template, request, session
 
-from di_lib import change_projection, update_DI
+from di_lib import change_projection, sample_new_location, update_DI
 
 from . import state as state_mod
 
@@ -38,18 +39,17 @@ def _network_payload(base, st: state_mod.SessionState):
     )
     lons, lats = coords[:, 0], coords[:, 1]
     stations = []
-    for i, station_id in enumerate(st.station_ids):
-        east, north = float(st.network["east"].iloc[i]), float(st.network["north"].iloc[i])
+    for i, row in st.network.iterrows():
         stations.append({
-            "id": station_id,
-            "label": None if st.station_names[i] != st.station_names[i] else st.station_names[i],
-            "isOriginal": station_id.startswith("STNO "),
+            "id": row["stno"],
+            "label": None if row["location"] != row["location"] else row["location"],
+            "isOriginal": row["original"],
             "lat": float(lats[i]),
             "lon": float(lons[i]),
-            "east": east,
-            "north": north,
+            "east": float(st.network["east"].iloc[i]),
+            "north": float(st.network["north"].iloc[i]),
+            "elev": float(st.network["elev"].iloc[i])
         })
-
     return stations
 
 
@@ -60,8 +60,6 @@ def _stats(st: state_mod.SessionState, base):
     baseline_valid = baseline[~np.isnan(baseline)]
     return {
         "station_count": len(st.network),
-        "added": st.added_count,
-        "removed": st.removed_count,
         "mean_di": round(float(np.mean(valid)), 4),
         "total_di": round(float(np.sum(valid)), 4),
         "total_baseline_di": round(float(np.sum(baseline_valid)), 4),
@@ -114,24 +112,46 @@ def api_add_station():
 
     try:
         di_values, new_network, _changed_idx = update_DI(
-            coords, st.grid, st.di_avrg, st.network, remove=False
+            coords, 
+            st.grid.drop(["elev"], axis=1, errors="ignore"), 
+            st.di_avrg, 
+            st.network.drop(["stno", "location", "elev", "original"], axis=1, errors="ignore"), 
+            remove=False
         )
     except Exception as exc:  # noqa: BLE001 - surface a clean message to the UI
         return jsonify({"error": f"Could not add station: {exc}"}), 400
 
+    elev = sample_new_location(coords, st.grid[["east", "north", "elev"]]).iloc[0]["elev"]
     station_id = state_mod.next_station_id(st)
     input_label = station_id if input_label is None else input_label
 
+    new_network = new_network.reset_index(drop=True)
+    new_network.insert(
+        0, "elev",
+        pd.concat([st.network["elev"], pd.Series([elev])], ignore_index=True)
+    )
+    new_network.insert(
+        0, "original",
+        pd.concat([st.network["original"], pd.Series([False])], ignore_index=True)
+    )
+    new_network.insert(
+        0, "stno",
+        pd.concat([st.network["stno"], pd.Series([station_id])], ignore_index=True)
+    )
+    new_network.insert(
+        0, "location",
+        pd.concat([st.network["location"], pd.Series([input_label])], ignore_index=True)
+    )
+    st.network = new_network
     st.grid["DI"] = di_values
-    st.network = new_network.reset_index(drop=True)
-    st.station_ids.append(station_id)
-    st.station_names.append(station_id)
-    st.added_count += 1
 
     return jsonify({
         "station": {
             "id": station_id, "isOriginal": False,
-            "lat": lat, "lon": lon, "east": east, "north": north, "label": input_label,
+            "lat": lat, "lon": lon, 
+            "east": east, "north": north, 
+            "label": input_label,
+            "elev": elev,
         },
         "raster": base.raster.build(st.grid["DI"].to_numpy()),
         "stats": _stats(st, base),
@@ -144,27 +164,29 @@ def api_remove_station(station_id):
     base = _base()
     st = state_mod.get_session(_session_id(), base)
 
-    if station_id not in st.station_ids:
+    if station_id not in st.network["stno"].values:
         return jsonify({"error": "That station is not currently in the working network."}), 404
 
-    idx = st.station_ids.index(station_id)
-    east = float(st.network["east"].iloc[idx])
-    north = float(st.network["north"].iloc[idx])
-    coords = np.array([[east, north]])
+    idx = st.network.index[st.network["stno"] == station_id][0]
+    station = st.network.loc[idx]
+
+    east = float(station["east"])
+    north = float(station["north"])
+    coords = np.array((east, north))
 
     try:
-        di_values, new_network, _changed_idx = update_DI(
-            coords, st.grid, st.di_avrg, st.network, remove=True
+        di_values, _new_network, _changed_idx = update_DI(
+            coords, 
+            st.grid.drop(["elev"], axis=1, errors="ignore"),
+            st.di_avrg, 
+            st.network.drop(["stno", "location", "elev", "original"], axis=1, errors="ignore"),
+            remove=True
         )
     except Exception as exc:  # noqa: BLE001
         return jsonify({"error": f"Could not remove station: {exc}"}), 400
 
     st.grid["DI"] = di_values
-    st.network = new_network.reset_index(drop=True)
-    station_id = st.station_ids.pop(idx)
-    _station_name = st.station_names.pop(idx)
-    state_mod.remove_station_id(st, station_id)
-    st.removed_count += 1
+    st.network = st.network.drop(index=idx).reset_index(drop=True)
 
     return jsonify({
         "removed_id": station_id,

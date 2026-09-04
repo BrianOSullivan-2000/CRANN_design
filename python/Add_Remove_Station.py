@@ -26,8 +26,19 @@ def setup_data(df, bfs,
     df = (
         df
         .assign(stno_count=lambda d: d.groupby("stno")["stno"].transform("size"))
+        # As of writing data goes up to 2nd September 2026
+        .assign(
+            recently_live=lambda d: (
+                (d["year"] == 2026)
+                & (d["month"] == 9)
+                & (d["day"] == 2)
+            )
+        )
     )
-    df = df[df["stno_count"] >= min_station_count]
+    df = df[
+        (df["stno_count"] >= min_station_count)
+        | df["recently_live"]
+    ]
     df = (
         df
         .groupby("stno")

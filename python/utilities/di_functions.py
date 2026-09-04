@@ -117,7 +117,6 @@ def update_DI(station_coords, grid, DI_avrg, network_info,
             how="left",
             indicator=True
         )["_merge"].eq("both").values
-        
         station_weighted = network_info.loc[remove_mask]
 
         if station_weighted.empty:
@@ -139,7 +138,7 @@ def update_DI(station_coords, grid, DI_avrg, network_info,
         grid_update_idx = np.where(
             np.isclose(DI_values, old_min)
         )[0]
-        
+
         new_Dists = (
             cdist(
                 network_info.iloc[:, 2:],

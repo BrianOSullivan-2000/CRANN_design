@@ -607,7 +607,7 @@
     const label = station.label ? `${station.label}` : "";
     marker.bindTooltip(
       station.isOriginal
-        ? (station.label ? `${station.id} (${station.label})` : station.id)
+        ? (station.label ? `STNO ${station.id} (${station.label})` : `STNO ${station.id}`)
         : station.label
     );
 
@@ -663,9 +663,9 @@
             return a.isOriginal ? 1 : -1;
         }
 
-        return a.id.localeCompare(b.id);
+        return parseInt(a.id, 10) - parseInt(b.id, 10);
     });
-
+    
     for (const s of rows) {
       const item = document.createElement("div");
 
@@ -696,13 +696,14 @@
 
       const details = document.createElement("div"); 
       details.className = "station-details"; 
-      details.style.display = "none"; 
+      details.style.display = "none";
+
       details.innerHTML = `
         <div class="detail-row"><strong>Location:</strong><span>${s.label}</span></div>
         <div class="detail-row"><strong>Lon Lat:</strong><span>${s.lon.toFixed(2)} ${s.lat.toFixed(2)}</span></div>
         <div class="detail-row"><strong>Easting Northing:</strong><span>${s.east.toFixed(0)} ${s.north.toFixed(0)}</span></div>
+        <div class="detail-row"><strong>Elevation:</strong><span>${s.elev.toFixed(1)}</span></div>
       `;
-
 
       detailsBtn.addEventListener("click", (event) => {
         const isHidden = details.style.display === "none"; 
@@ -748,6 +749,7 @@
         body: JSON.stringify({ lat, lon, inputLabel }),
       });
       paintFullRaster(result.raster);
+      console.log(result.station);
       addStationMarker(result.station);
       renderStats(result.stats);
     } catch (err) {
