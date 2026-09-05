@@ -766,7 +766,7 @@
       details.innerHTML = `
         <div class="detail-row">
           <strong>Location:</strong>
-          <span class="detail-label">${s.label ?? ""}</span>
+          <span class="detail-label">${s.label ?? "---"}</span>
         </div>
 
         <div class="detail-row">
@@ -783,6 +783,15 @@
           <strong>Elevation:</strong>
           <span class="detail-elev">${s.elev.toFixed(1)}</span>
         </div>
+
+        <div class="detail-row">
+          <input
+            type="text"
+            class="detail-comment"
+            placeholder="Add Comment..."
+            value="${s.comment ?? ""}"
+          >
+        </div>
       `;
 
       const labelInfo = details.querySelector(".detail-label");
@@ -790,6 +799,9 @@
 
       const elevInfo = details.querySelector(".detail-elev");
       makeEditable(s, elevInfo, "elev");
+
+      const commentInfo = details.querySelector(".detail-comment");
+      makeEditable(s, commentInfo, "comment");
 
       detailsBtn.addEventListener("click", (event) => {
         const isHidden = details.style.display === "none"; 
