@@ -48,7 +48,8 @@ def _network_payload(base, st: state_mod.SessionState):
             "lon": float(lons[i]),
             "east": float(st.network["east"].iloc[i]),
             "north": float(st.network["north"].iloc[i]),
-            "elev": float(st.network["elev"].iloc[i])
+            "elev": float(st.network["elev"].iloc[i]),
+            "comment": st.station_comments[row["stno"]]
         })
     return stations
 
@@ -147,6 +148,7 @@ def api_add_station():
             elev = sample_new_location(coords, st.grid[["east", "north", "elev"]]).iloc[0]["elev"]
         is_original = False
         station_id = state_mod.next_station_id(st)
+        st.station_comments[station_id] = ""
 
     new_network = new_network.reset_index(drop=True)
     new_network.insert(
@@ -211,6 +213,9 @@ def api_remove_station(station_id):
     st.grid["DI"] = di_values
     st.network = st.network.drop(index=idx).reset_index(drop=True)
 
+    if station_id not in base.network["stno"].values:
+        del st.station_comments[station_id]
+
     return jsonify({
         "removed_id": station_id,
         "raster": base.raster.build(st.grid["DI"].to_numpy()),
@@ -223,17 +228,26 @@ def api_update_station(station_id):
 
     base = _base()
     st = state_mod.get_session(_session_id(), base)
-    
+
     payload = request.get_json(force=True) or {}
     entry_type = {
         "id": "stno",
         "label": "location",
-        "elev": "elev"
+        "elev": "elev",
+        "comment": "comment"
     }[payload.get("entry_type")]
     new_value = payload.get("value")
 
-    st.network.loc[st.network["stno"] == station_id, entry_type] = new_value
-    
+    if entry_type in ["stno", "location", "elev"]:
+        st.network.loc[st.network["stno"] == station_id, entry_type] = new_value
+
+    if entry_type == "comment":
+        st.station_comments[station_id] = new_value
+
+    if entry_type == "stno":
+        st.station_comments[new_value] = st.station_comments[station_id]
+        del st.station_comments[station_id]
+
     return jsonify({"success": True})
 
 

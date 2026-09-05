@@ -694,7 +694,7 @@
             s[entryType] = newValue;
           }
 
-          if (["id", "label", "elev"].includes(entryType)) {
+          if (["id", "label", "elev", "comment"].includes(entryType)) {
             const result = await api(`/api/stations/${station_id}`, {
               method: "PATCH",
               body: JSON.stringify({ entry_type: entryType, value: newValue }),
