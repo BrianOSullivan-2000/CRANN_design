@@ -113,7 +113,7 @@ def api_add_station():
         lat, lon = float(payload["lat"]), float(payload["lon"])
     except (KeyError, TypeError, ValueError):
         return jsonify({"error": "Expected numeric 'lat' and 'lon'."}), 400
-    input_label = payload["inputLabel"]
+    station_location = payload["location"]
     elev = payload.get("elev")
     stno = payload.get("id")
 
@@ -149,9 +149,9 @@ def api_add_station():
         elev = station_meta["elev"]
         is_original = station_meta["original"]
         station_id = station_meta["stno"]
-        input_label = station_meta["location"]
-        if pd.isna(input_label):
-            input_label = None
+        station_location = station_meta["location"]
+        if pd.isna(station_location):
+            station_location = None
     else:
         if elev is None:
             elev = sample_new_location(coords, st.grid[["east", "north", "elev"]]).iloc[0]["elev"]
@@ -174,7 +174,7 @@ def api_add_station():
     )
     new_network.insert(
         0, "location",
-        pd.concat([st.network["location"], pd.Series([input_label])], ignore_index=True)
+        pd.concat([st.network["location"], pd.Series([station_location])], ignore_index=True)
     )
     st.network = new_network
     st.grid["DI"] = di_values
@@ -184,7 +184,7 @@ def api_add_station():
             "id": station_id, "isOriginal": bool(is_original),
             "lat": lat, "lon": lon, 
             "east": east, "north": north, 
-            "label": input_label,
+            "location": station_location,
             "elev": elev,
         },
         "raster": base.raster.build(st.grid["DI"].to_numpy()),
@@ -241,7 +241,7 @@ def api_update_station(station_id):
     payload = request.get_json(force=True) or {}
     entry_type = {
         "id": "stno",
-        "label": "location",
+        "location": "location",
         "elev": "elev",
         "comment": "comment"
     }[payload.get("entry_type")]

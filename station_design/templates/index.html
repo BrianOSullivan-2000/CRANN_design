@@ -418,7 +418,7 @@
         <div class="row-inputs" id="add-coords-controls">
           <input type="text" id="input-lat" placeholder="Latitude" inputmode="decimal">
           <input type="text" id="input-lon" placeholder="Longitude" inputmode="decimal">
-          <input type="text" id="input-label" placeholder="Station Name" inputmode="decimal">
+          <input type="text" id="input-location" placeholder="Station Name" inputmode="decimal">
           <input type="text" id="input-elev" placeholder="Elevation" inputmode="decimal">
           <button id="btn-add-coords" class="ui-btn" type="button">Add</button>
         </div>
@@ -635,8 +635,8 @@
 
     marker.bindTooltip(
       station.isOriginal
-        ? (station.label ? `STNO ${station.id} (${station.label})` : `STNO ${station.id}`)
-        : (station.label === null ? `${station.id}` : `${station.id} (${station.label})`)
+        ? (station.location ? `STNO ${station.id} (${station.location})` : `STNO ${station.id}`)
+        : (station.location === null ? `${station.id}` : `${station.id} (${station.location})`)
     );
 
     state.stations.set(
@@ -662,7 +662,7 @@
 
   function makeEditable(s, info, entryType) {
 
-    if (s.isOriginal && ["id", "label", "elev"].includes(entryType)) {
+    if (s.isOriginal && ["id", "location", "elev"].includes(entryType)) {
       return;
     }
     
@@ -711,7 +711,7 @@
             s[entryType] = newValue;
           }
 
-          if (["id", "label", "elev", "comment"].includes(entryType)) {
+          if (["id", "location", "elev", "comment"].includes(entryType)) {
             const result = await api(`/api/stations/${station_id}`, {
               method: "PATCH",
               body: JSON.stringify({ entry_type: entryType, value: newValue }),
@@ -720,9 +720,9 @@
 
           info.textContent = newValue;
 
-          if (["id", "label"].includes(entryType)) {
+          if (["id", "location"].includes(entryType)) {
             s.marker.setTooltipContent(
-              s.label === null ? `${s.id}` : `${s.id} (${s.label})`
+              s.location === null ? `${s.id}` : `${s.id} (${s.location})`
             );
           }
         }
@@ -764,8 +764,8 @@
       const info = document.createElement("span");
       info.className = "item-coords";
       info.textContent = s.isOriginal
-        ? (s.label === null ? `STNO ${s.id}` : `STNO ${s.id} (${s.label})`)
-        : (s.label === null ? `${s.id}` : `${s.id} (${s.label})`);
+        ? (s.location === null ? `STNO ${s.id}` : `STNO ${s.id} (${s.location})`)
+        : (s.location === null ? `${s.id}` : `${s.id} (${s.location})`);
       makeEditable(s, info, "id");
 
       const actions = document.createElement("div");
@@ -783,7 +783,7 @@
       details.innerHTML = `
         <div class="detail-row">
           <strong>Location:</strong>
-          <span class="detail-label">${s.label ?? "---"}</span>
+          <span class="detail-label">${s.location ?? "---"}</span>
         </div>
 
         <div class="detail-row">
@@ -811,8 +811,8 @@
         </div>
       `;
 
-      const labelInfo = details.querySelector(".detail-label");
-      makeEditable(s, labelInfo, "label");
+      const locationInfo = details.querySelector(".detail-label");
+      makeEditable(s, locationInfo, "location");
 
       const elevInfo = details.querySelector(".detail-elev");
       makeEditable(s, elevInfo, "elev");
@@ -831,7 +831,7 @@
       delBtn.className = "btn-tiny del";
       if (s.removed) {
           delBtn.textContent = "Add";
-          delBtn.addEventListener("click", () => addStationAt(s.lat, s.lon, s.label, s.elev, s.id));
+          delBtn.addEventListener("click", () => addStationAt(s.lat, s.lon, s.location, s.elev, s.id));
       } else {
           delBtn.textContent = "Remove";
           delBtn.addEventListener("click", () => removeStation(s.id));
@@ -858,7 +858,7 @@
     deltaEl.style.color = delta < 0 ? "#15803d" : (delta > 0 ? "#b91c1c" : "inherit");
   }
 
-  async function addStationAt(lat, lon, inputLabel = null, elev = null, id = null) {
+  async function addStationAt(lat, lon, location = null, elev = null, id = null) {
     if (state.busy) return;
     state.busy = true;
     document.body.classList.add("busy");
@@ -866,7 +866,7 @@
     try {
       const result = await api("/api/stations", {
         method: "POST",
-        body: JSON.stringify({ lat, lon, inputLabel, elev, id}),
+        body: JSON.stringify({ lat, lon, location, elev, id}),
       });
       paintFullRaster(result.raster);
 
@@ -1027,13 +1027,13 @@
     document.getElementById("btn-add-coords").addEventListener("click", () => {
       const lat = parseFloat(document.getElementById("input-lat").value);
       const lon = parseFloat(document.getElementById("input-lon").value);
-      const inputLabel = document.getElementById("input-label").value;
+      const location = document.getElementById("input-location").value;
       const elev = parseFloat(document.getElementById("input-elev").value);
       if (Number.isNaN(lat) || Number.isNaN(lon)) {
         showError("Please enter valid decimal coordinates.");
         return;
       }
-      addStationAt(lat, lon, inputLabel, elev);
+      addStationAt(lat, lon, location, elev);
     });
 
     document.getElementById("btn-download-csv").addEventListener("click", downloadCSV);
