@@ -1,8 +1,17 @@
+import io
 import uuid
 
 import numpy as np
 import pandas as pd
-from flask import Blueprint, current_app, jsonify, render_template, request, session
+from flask import (
+    Blueprint,
+    current_app,
+    jsonify,
+    render_template,
+    request,
+    send_file,
+    session,
+)
 
 from di_lib import change_projection, sample_new_location, update_DI
 
@@ -245,6 +254,7 @@ def api_update_station(station_id):
         st.station_comments[station_id] = new_value
 
     if entry_type == "stno":
+        print(new_value)
         st.station_comments[new_value] = st.station_comments[station_id]
         del st.station_comments[station_id]
 
@@ -260,3 +270,40 @@ def api_reset():
         "stations": _network_payload(base, st),
         "stats": _stats(st, base),
     })
+
+
+@bp.route("/api/download_csv", methods=["GET"])
+def download_csv():
+
+    base = _base()
+    st = state_mod.get_session(_session_id(), base)
+
+    stats = _stats(st, base)
+
+    csv_data = f"Total Stations,{stats["station_count"]}\n"
+    csv_data += f"Total Dissimilarity Index,{stats["total_di"]:.4f}\n"
+    csv_data += f"Mean Dissimilarity Index,{stats["mean_di"]:.4f}\n"
+    delta = (stats["total_di"] - stats["total_baseline_di"]) * 100 / stats["total_di"]
+    csv_data += f"Improvement from Baseline,{delta:.4f}%\n"
+    csv_data += "\n"
+
+    csv_data += "stno,Location,Latitude,Longitude,Elevation,Comments\n"
+
+    for _, row in st.network.iterrows():
+        coords = change_projection(
+            np.column_stack((row["east"], row["north"])),
+            source_crs=IRISH_GRID_EPSG, target_crs=WGS84_EPSG
+        )
+        lon, lat = coords[:, 0][0], coords[:, 1][0]
+        
+        csv_data += f"{row['stno']},{row['location']},{lat:.4f},{lon:.4f},{row['elev']},{st.station_comments.get(row['stno'])}\n"
+    
+    csv_file = io.BytesIO(csv_data.encode("utf-8"))
+
+    return send_file( 
+        csv_file, 
+        as_attachment=True, 
+        download_name="Rainfall_Network.csv", 
+        mimetype="text/csv" 
+    )
+

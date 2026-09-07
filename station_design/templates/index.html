@@ -183,6 +183,11 @@
     gap: 4px;
   }
 
+  .row-download-reset {
+    display: flex;
+    gap: 8px;
+  }
+
   input[type="text"] {
     box-sizing: border-box;
     width: 100%;
@@ -221,6 +226,10 @@
     background: var(--btn-active);
   }
 
+  .row-download-reset .ui-btn {
+    flex: 1;
+  }
+
   .btn-reset {
     color: #991b1b;
     border-color: #fca5a5;
@@ -231,6 +240,10 @@
   .btn-reset:hover {
     background: #fee2e2;
     border-color: #ef4444;
+  }
+
+  .btn-download {
+    margin: 14px;
   }
 
   /* ---------- Data Metrics Table ---------- */
@@ -448,7 +461,11 @@
       </section>
 
       <div class="error-note" id="error-banner" hidden></div>
-      <button id="btn-reset" class="ui-btn btn-reset" type="button">Reset Network to Baseline</button>
+
+      <div class="row-download-reset">
+        <button id="btn-download-csv" class="ui-btn btn-download" type="button"> Download as CSV </button>
+        <button id="btn-reset" class="ui-btn btn-reset" type="button"> Reset Network to Baseline </button>
+      </div>
 
     </aside>
   </main>
@@ -910,6 +927,22 @@
     }
   }
 
+  async function downloadCSV() {
+    if (state.busy) return;
+    state.busy = true;
+    document.body.classList.add("busy");
+    showError(null);
+    try {
+      window.location.href = "/api/download_csv";
+    } catch (err){
+      showError(err.message);
+    }
+    finally {
+      state.busy = false;
+      document.body.classList.remove("busy");
+    }
+  }
+
   function setMode(mode) {
     state.mode = mode;
     document.getElementById("mode-add").classList.toggle("active", mode === "add");
@@ -1003,6 +1036,7 @@
       addStationAt(lat, lon, inputLabel, elev);
     });
 
+    document.getElementById("btn-download-csv").addEventListener("click", downloadCSV);
     document.getElementById("btn-reset").addEventListener("click", resetAll);
   }
 
