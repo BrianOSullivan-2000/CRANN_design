@@ -51,14 +51,14 @@ def _network_payload(base, st: state_mod.SessionState):
     for i, row in st.network.iterrows():
         stations.append({
             "id": row["stno"],
-            "label": None if row["location"] != row["location"] else row["location"],
+            "location": None if row["location"] != row["location"] else row["location"],
             "isOriginal": row["original"],
             "lat": float(lats[i]),
             "lon": float(lons[i]),
             "east": float(st.network["east"].iloc[i]),
             "north": float(st.network["north"].iloc[i]),
             "elev": float(st.network["elev"].iloc[i]),
-            "comment": st.station_comments[row["stno"]]
+            "notes": st.station_notes[row["stno"]]
         })
     return stations
 
@@ -157,7 +157,7 @@ def api_add_station():
             elev = sample_new_location(coords, st.grid[["east", "north", "elev"]]).iloc[0]["elev"]
         is_original = False
         station_id = state_mod.next_station_id(st)
-        st.station_comments[station_id] = ""
+        st.station_notes[station_id] = ""
 
     new_network = new_network.reset_index(drop=True)
     new_network.insert(
@@ -223,7 +223,7 @@ def api_remove_station(station_id):
     st.network = st.network.drop(index=idx).reset_index(drop=True)
 
     if station_id not in base.network["stno"].values:
-        del st.station_comments[station_id]
+        del st.station_notes[station_id]
 
     return jsonify({
         "removed_id": station_id,
@@ -243,20 +243,20 @@ def api_update_station(station_id):
         "id": "stno",
         "location": "location",
         "elev": "elev",
-        "comment": "comment"
+        "notes": "notes"
     }[payload.get("entry_type")]
     new_value = payload.get("value")
 
     if entry_type in ["stno", "location", "elev"]:
         st.network.loc[st.network["stno"] == station_id, entry_type] = new_value
 
-    if entry_type == "comment":
-        st.station_comments[station_id] = new_value
+    if entry_type == "notes":
+        st.station_notes[station_id] = new_value
 
     if entry_type == "stno":
         print(new_value)
-        st.station_comments[new_value] = st.station_comments[station_id]
-        del st.station_comments[station_id]
+        st.station_notes[new_value] = st.station_notes[station_id]
+        del st.station_notes[station_id]
 
     return jsonify({"success": True})
 
@@ -270,6 +270,16 @@ def api_reset():
         "stations": _network_payload(base, st),
         "stats": _stats(st, base),
     })
+
+
+@bp.route("/api/upload_csv", methods=["POST"])
+def upload_csv():
+
+    base = _base()
+    st = state_mod.get_session(_session_id(), base)
+
+
+    return 4
 
 
 @bp.route("/api/download_csv", methods=["GET"])
@@ -287,7 +297,7 @@ def download_csv():
     csv_data += f"Improvement from Baseline,{delta:.4f}%\n"
     csv_data += "\n"
 
-    csv_data += "stno,Location,Latitude,Longitude,Elevation,Comments\n"
+    csv_data += "stno,Location,Latitude,Longitude,Elevation,Notes\n"
 
     for _, row in st.network.iterrows():
         coords = change_projection(
@@ -296,7 +306,7 @@ def download_csv():
         )
         lon, lat = coords[:, 0][0], coords[:, 1][0]
         
-        csv_data += f"{row['stno']},{row['location']},{lat:.4f},{lon:.4f},{row['elev']},{st.station_comments.get(row['stno'])}\n"
+        csv_data += f"{row['stno']},{row['location']},{lat:.4f},{lon:.4f},{row['elev']},{st.station_notes.get(row['stno'])}\n"
     
     csv_file = io.BytesIO(csv_data.encode("utf-8"))
 
@@ -306,4 +316,3 @@ def download_csv():
         download_name="Rainfall_Network.csv", 
         mimetype="text/csv" 
     )
-

@@ -17,7 +17,7 @@ class SessionState:
     grid: "pd.DataFrame"
     network: "pd.DataFrame"
     di_avrg: float
-    station_comments: dict
+    station_notes: dict
 
 
 _SESSIONS: dict[str, SessionState] = {}
@@ -29,7 +29,7 @@ def init_session(session_id: str, base) -> SessionState:
         grid=base.grid.copy(),
         network=network,
         di_avrg=base.di_avrg,
-        station_comments={stno: "" for stno in network["stno"]}
+        station_notes={stno: "" for stno in network["stno"]}
     )
     _SESSIONS[session_id] = state
     return state
