@@ -602,7 +602,7 @@
       <div class="error-note" id="error-banner" hidden></div>
 
       <div class="row-download-reset">
-        <button id="btn-upload-csv" class="ui-btn btn-upload-download" type="button"> Upload as CSV </button>
+        <button id="btn-upload-csv" class="ui-btn btn-upload-download" type="button"> Upload Stations </button>
         <button id="btn-download-csv" class="ui-btn btn-upload-download" type="button"> Download as CSV </button>
         <button id="btn-reset" class="ui-btn btn-reset" type="button"> Reset Network to Baseline </button>
       </div>
@@ -614,12 +614,23 @@
 
         <button id="close-upload" class="close-upload" type="button">&times;</button>
 
-        <h3>Upload .csv or .txt file</h3>
+        <h3>Upload Station File</h3>
 
         <div class="upload-panels">
           <div class="upload-panel upload-info">
-            <h4>Example CSV:</h4>
-            <p><em>Example CSV:</em></p>
+
+            <p>
+              Station data can be uploaded as a <strong>.csv</strong>, <strong>.txt</strong>, or <strong>.xlsx</strong> file.
+              The required columns are <strong>stno</strong>, <strong>Location</strong>, <strong>Elevation</strong>, and <strong>Notes</strong>.
+            </p>
+
+            <p>
+              Coordinate columns are also required and must be provided as either <strong>Latitude</strong> and <strong>Longitude</strong>,
+              or <strong>Easting</strong> and <strong>Northing</strong>.
+            </p>
+
+            <p><em>Example:</em></p>
+
             <div class="csv-example">
               <table>
                 <thead>
@@ -660,6 +671,7 @@
                 </tbody>
               </table>
             </div>
+
           </div>
 
           <div class="upload-panel upload-file">
@@ -667,7 +679,7 @@
               <div class="upload-icon">↑</div>
               <div class="upload-text">Drag & drop your file here</div>
               <div class="upload-or">or</div>
-              <button type="button" class="ui-btn">Upload File</button>
+              <button id="btn-select-file" type="button" class="ui-btn">Upload File</button>
               <div class="upload-formats">.csv or .txt</div>
             </div>
           </div>
@@ -732,9 +744,11 @@
     const targetUrl = `${APP_BASE}${cleanPath}`;
 
     const res = await fetch(targetUrl, Object.assign({
-      headers: { "Content-Type": "application/json" },
+        headers: options?.body instanceof FormData
+            ? {}
+            : { "Content-Type": "application/json" },
     }, options));
-
+    
     const contentType = res.headers.get("content-type") || "";
     if (!contentType.includes("application/json")) {
       const text = await res.text();
@@ -1141,17 +1155,36 @@
       }
   }
 
-  function handleDragOver(event, fileDropArea) {
+  function handleFileDragOver(event, fileDropArea) {
       event.preventDefault();
       fileDropArea.classList.add("drag-over");
   }
 
-  function handleDragLeave(event, fileDropArea) {
+  function handleFileDragLeave(event, fileDropArea) {
       event.preventDefault();
       fileDropArea.classList.remove("drag-over");
   }
 
-  function handleDrop(event, fileDropArea) {
+  function handleSelectedFile(file, fileDropArea) {
+    const extension = file.name.split(".").pop().toLowerCase();
+    const uploadText = fileDropArea.querySelector(".upload-text");
+
+    if (extension === "xlsx" || extension === "csv" || extension === "txt") {
+        uploadText.innerHTML = `
+            <span>${file.name}</span>
+            <button type="button" class="confirm-upload">Confirm</button>
+        `;
+
+        uploadText.querySelector(".confirm-upload").addEventListener("click", () => {
+            uploadNetworkData(file);
+        });
+
+    } else {
+        uploadText.textContent = `Invalid file type (.${extension})`;
+    }
+}
+
+  function handleFileDrop(event, fileDropArea) {
       event.preventDefault();
 
       fileDropArea.classList.remove("drag-over");
@@ -1162,19 +1195,7 @@
       const extension = file.name.split(".").pop().toLowerCase();
       const uploadText = fileDropArea.querySelector(".upload-text");
 
-      if (extension === "xlsx" || extension === "csv" || extension === "txt") {
-          uploadText.innerHTML = `
-              <span>${file.name}</span>
-              <button type="button" class="confirm-upload">Confirm</button>
-          `;
-
-          uploadText.querySelector(".confirm-upload").addEventListener("click", () => {
-              uploadNetworkData(file);
-          });
-
-      } else {
-          uploadText.textContent = `Invalid file type (.${extension})`;
-      }
+      handleSelectedFile(file, fileDropArea);
   }
 
   function openUploadPortal() {
@@ -1182,41 +1203,75 @@
 
       const fileDropArea = document.getElementById("file-drop-area");
       fileDropArea.addEventListener("dragover", (event) => {
-          handleDragOver(event, fileDropArea);
+          handleFileDragOver(event, fileDropArea);
       });
       fileDropArea.addEventListener("dragleave", (event) => {
-          handleDragLeave(event, fileDropArea);
+          handleFileDragLeave(event, fileDropArea);
       });
       fileDropArea.addEventListener("drop", (event) => {
-          handleDrop(event, fileDropArea);
+          handleFileDrop(event, fileDropArea);
       });
-      
+
+      const uploadButton = document.getElementById("btn-select-file");
+      uploadButton.addEventListener("click", () => {
+          const fileInput = document.createElement("input");
+          fileInput.type = "file";
+          fileInput.accept = ".xlsx,.csv,.txt";
+
+          fileInput.addEventListener("change", () => {
+              const file = fileInput.files[0];
+              if (!file) return;
+
+              handleSelectedFile(file, fileDropArea);
+          });
+
+          fileInput.click();
+      });
+
       document.getElementById("close-upload").addEventListener("click", closeUploadPortal);
       document.addEventListener("keydown", handleUploadEscape);
   }
 
   function closeUploadPortal() {
+      const fileDropArea = document.getElementById("file-drop-area");
       document.getElementById("upload-portal").style.display = "none";
-      fileDropArea.removeEventListener("dragover", handleDragOver);
-      fileDropArea.removeEventListener("drop", handleDrop);
+      fileDropArea.removeEventListener("dragover", handleFileDragOver);
+      fileDropArea.removeEventListener("dragleave", handleFileDragLeave);
+      fileDropArea.removeEventListener("drop", handleFileDrop);
       document.removeEventListener("keydown", handleUploadEscape);
   }
 
   async function uploadNetworkData(file) {
-    console.log("Uploading:", file);
-    // if (state.busy) return;
-    // state.busy = true;
-    // document.body.classList.add("busy");
-    // showError(null);
-    // try {
-    //   const result = await api("/api/upload_csv", { method: "POST" });
-    // } catch (err){
-    //   showError(err.message);
-    // }
-    // finally {
-    //   state.busy = false;
-    //   document.body.classList.remove("busy");
-    // }
+    if (state.busy) return;
+    state.busy = true;
+    document.body.classList.add("busy");
+    showError(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const result = await api("/api/upload_csv", { 
+        method: "POST",
+        body: formData 
+      });
+      paintFullRaster(result.raster);
+
+      if (result.skipped_stnos.length > 0) {
+        showError(
+          `Skipped existing stations: ${result.skipped_stnos.join(", ")}`
+        );
+      }
+
+      for (const s of result.stations) addStationMarker(s);
+      renderStats(result.stats);
+
+    } catch (err){
+      showError(err.message);
+    }
+    finally {
+      state.busy = false;
+      document.body.classList.remove("busy");
+      closeUploadPortal();
+    }
   }
 
   async function downloadCSV() {

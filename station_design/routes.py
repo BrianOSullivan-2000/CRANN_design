@@ -1,5 +1,6 @@
 import io
 import uuid
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -55,9 +56,9 @@ def _network_payload(base, st: state_mod.SessionState):
             "isOriginal": row["original"],
             "lat": float(lats[i]),
             "lon": float(lons[i]),
-            "east": float(st.network["east"].iloc[i]),
-            "north": float(st.network["north"].iloc[i]),
-            "elev": float(st.network["elev"].iloc[i]),
+            "east": float(row["east"]),
+            "north": float(row["north"]),
+            "elev": float(row["elev"]),
             "notes": st.station_notes[row["stno"]]
         })
     return stations
@@ -74,6 +75,46 @@ def _stats(st: state_mod.SessionState, base):
         "total_di": round(float(np.sum(valid)), 4),
         "total_baseline_di": round(float(np.sum(baseline_valid)), 4),
     }
+
+
+def _find_header(file, extension, required_columns=None):
+    if required_columns is None:
+        required_columns = {"stno", "Location", "Elevation", "Notes"}
+    coordinate_pairs = [
+        {"Latitude", "Longitude"},
+        {"Easting", "Northing"},
+    ]
+
+    if extension in {"csv", "txt"}:
+        preview = pd.read_csv(file, header=None, nrows=200)
+    elif extension == "xlsx":
+        preview = pd.read_excel(file, sheet_name=0, header=None, nrows=200)
+
+    best_missing = required_columns
+    best_missing_coordinates = True
+
+    for i, row in preview.iterrows():
+        columns = {
+            str(value).strip()
+            for value in row
+            if pd.notna(value)
+        }
+
+        missing_columns = required_columns - columns
+
+        has_coordinates = any(
+            pair.issubset(columns)
+            for pair in coordinate_pairs
+        )
+
+        if not missing_columns and has_coordinates:
+            return i, set(), False
+
+        if len(missing_columns) < len(best_missing):
+            best_missing = missing_columns
+            best_missing_coordinates = not has_coordinates
+
+    return None, best_missing, best_missing_coordinates
 
 
 @bp.route("/")
@@ -129,9 +170,7 @@ def api_add_station():
             (lon, lat), 
             source_crs=WGS84_EPSG, target_crs=IRISH_GRID_EPSG
         )
-
     coords = np.array([[east, north]])
-
 
     try:
         di_values, new_network, _changed_idx = update_DI(
@@ -254,7 +293,6 @@ def api_update_station(station_id):
         st.station_notes[station_id] = new_value
 
     if entry_type == "stno":
-        print(new_value)
         st.station_notes[new_value] = st.station_notes[station_id]
         del st.station_notes[station_id]
 
@@ -278,8 +316,129 @@ def upload_csv():
     base = _base()
     st = state_mod.get_session(_session_id(), base)
 
+    file = request.files.get("file")
+    if file is None:
+        return jsonify({"error": "No file was uploaded"}), 400
+    filename = file.filename
+    extension = filename.rsplit(".", 1)[-1].lower()
 
-    return 4
+    header_row, missing_columns, missing_coordinates = _find_header(file, extension)
+    if missing_columns or missing_coordinates:
+        errors = []
+        if missing_columns:
+            errors.append(
+                f"Missing required columns: {', '.join(sorted(missing_columns))}."
+            )
+        if missing_coordinates:
+            errors.append(
+                "You must provide either Latitude + Longitude "
+                "or Easting + Northing columns."
+            )
+        return jsonify({
+            "error": " ".join(errors)
+        }), 400
+
+    file.seek(0)
+    if extension in {"csv", "txt"}:
+        df = pd.read_csv(file, header=header_row)
+    elif extension == "xlsx":
+        df = pd.read_excel(file, sheet_name=0, header=header_row)
+
+    df["stno"] = df["stno"].astype(str)
+    existing_stnos = set(df["stno"]) & set(st.network["stno"])
+    if existing_stnos:
+        df = df[~df["stno"].isin(existing_stnos)]
+
+
+    missing_stno = df["stno"].isna() | df["stno"].astype(str).str.strip().eq("")
+    df.loc[missing_stno, "stno"] = [
+        f"{Path(filename).stem} {i}"
+        for i in range(1, missing_stno.sum() + 1)
+    ]
+
+    if not {"Easting", "Northing"}.issubset(df.columns):
+        coords = change_projection(
+            np.column_stack((df["Longitude"], df["Latitude"])),
+            source_crs=WGS84_EPSG, target_crs=IRISH_GRID_EPSG
+        )
+        df["Easting"], df["Northing"] = coords[:, 0], coords[:, 1]
+        lons, lats = df["Longitude"], df["Latitude"]
+
+    if not {"Longitude", "Latitude"}.issubset(df.columns):
+        coords = change_projection(
+            np.column_stack((df["Easting"], df["Northing"])),
+            source_crs=IRISH_GRID_EPSG, target_crs=WGS84_EPSG
+        )
+        lons, lats = coords[:, 0], coords[:, 1]
+
+    df = df.rename(columns={
+        "Location": "location",
+        "Easting": "east",
+        "Northing": "north",
+        "Elevation": "elev"
+    })
+
+    coords = np.column_stack((df["east"], df["north"]))
+
+    try:
+        di_values, new_network, _changed_idx = update_DI(
+            coords, 
+            st.grid.drop(["elev"], axis=1, errors="ignore"), 
+            st.di_avrg, 
+            st.network.drop(["stno", "location", "elev", "original"], axis=1, errors="ignore"),
+            remove=False
+        )
+    except Exception as exc:  # noqa: BLE001 - surface a clean message to the UI
+        return jsonify({"error": f"Could not add stations to network: {exc}"}), 400
+
+    print(df)
+    if df["elev"].isna().any():
+        elevs = sample_new_location(coords, st.grid[["east", "north", "elev"]]).iloc[0]["elev"]
+        df.loc[df["elev"].isna(), "elev"] = elevs[df["elev"].isna()]
+
+    new_network = new_network.reset_index(drop=True)
+    new_network.insert(
+        0, "elev",
+        pd.concat([st.network["elev"], df["elev"]], ignore_index=True)
+    )
+    new_network.insert(
+        0, "original",
+        pd.concat([st.network["original"], pd.Series(False, index=range(len(df)))], ignore_index=True)
+    )
+    new_network.insert(
+        0, "stno",
+        pd.concat([st.network["stno"], df["stno"]], ignore_index=True)
+    )
+    new_network.insert(
+        0, "location",
+        pd.concat([st.network["location"], df["location"]], ignore_index=True)
+    )
+    st.network = new_network
+    st.grid["DI"] = di_values
+    st.station_notes.update(
+        dict(zip(df["stno"], df["Notes"].fillna("")))
+    )
+
+    new_stations = []
+    for i, row in df.iterrows():
+        new_stations.append({
+            "id": row["stno"],
+            "location": None if row["location"] != row["location"] else row["location"],
+            "isOriginal": False,
+            "lon": float(lons[i]),
+            "lat": float(lats[i]),
+            "east": float(row["east"]),
+            "north": float(row["north"]),
+            "elev": float(row["elev"]),
+            "notes": st.station_notes[row["stno"]]
+        })
+
+    return jsonify({
+        "stations": new_stations,
+        "raster": base.raster.build(st.grid["DI"].to_numpy()),
+        "stats": _stats(st, base),
+        "skipped_stnos": sorted(existing_stnos)
+    })
 
 
 @bp.route("/api/download_csv", methods=["GET"])
