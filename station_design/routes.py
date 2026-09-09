@@ -79,7 +79,7 @@ def _stats(st: state_mod.SessionState, base):
 
 def _find_header(file, extension, required_columns=None):
     if required_columns is None:
-        required_columns = {"stno", "Location", "Elevation", "Notes"}
+        required_columns = {"ID", "Location", "Elevation", "Notes"}
     coordinate_pairs = [
         {"Latitude", "Longitude"},
         {"Easting", "Northing"},
@@ -344,18 +344,6 @@ def upload_csv():
     elif extension == "xlsx":
         df = pd.read_excel(file, sheet_name=0, header=header_row)
 
-    df["stno"] = df["stno"].astype(str)
-    existing_stnos = set(df["stno"]) & set(st.network["stno"])
-    if existing_stnos:
-        df = df[~df["stno"].isin(existing_stnos)]
-
-
-    missing_stno = df["stno"].isna() | df["stno"].astype(str).str.strip().eq("")
-    df.loc[missing_stno, "stno"] = [
-        f"{Path(filename).stem} {i}"
-        for i in range(1, missing_stno.sum() + 1)
-    ]
-
     if not {"Easting", "Northing"}.issubset(df.columns):
         coords = change_projection(
             np.column_stack((df["Longitude"], df["Latitude"])),
@@ -372,11 +360,24 @@ def upload_csv():
         lons, lats = coords[:, 0], coords[:, 1]
 
     df = df.rename(columns={
+        "ID": "stno",
         "Location": "location",
         "Easting": "east",
         "Northing": "north",
         "Elevation": "elev"
     })
+
+    df["stno"] = df["stno"].astype(str)
+    existing_stnos = set(df["stno"]) & set(st.network["stno"])
+    if existing_stnos:
+        df = df[~df["stno"].isin(existing_stnos)]
+
+
+    missing_stno = df["stno"].isna() | df["stno"].astype(str).str.strip().eq("")
+    df.loc[missing_stno, "stno"] = [
+        f"{Path(filename).stem} {i}"
+        for i in range(1, missing_stno.sum() + 1)
+    ]
 
     coords = np.column_stack((df["east"], df["north"]))
 
@@ -391,9 +392,9 @@ def upload_csv():
     except Exception as exc:  # noqa: BLE001 - surface a clean message to the UI
         return jsonify({"error": f"Could not add stations to network: {exc}"}), 400
 
-    print(df)
     if df["elev"].isna().any():
-        elevs = sample_new_location(coords, st.grid[["east", "north", "elev"]]).iloc[0]["elev"]
+        elevs = sample_new_location(coords, st.grid[["east", "north", "elev"]])["elev"]
+        print(elevs)
         df.loc[df["elev"].isna(), "elev"] = elevs[df["elev"].isna()]
 
     new_network = new_network.reset_index(drop=True)
@@ -456,7 +457,7 @@ def download_csv():
     csv_data += f"Improvement from Baseline,{delta:.4f}%\n"
     csv_data += "\n"
 
-    csv_data += "stno,Location,Latitude,Longitude,Elevation,Notes\n"
+    csv_data += "ID,Location,Latitude,Longitude,Elevation,Notes\n"
 
     for _, row in st.network.iterrows():
         coords = change_projection(
