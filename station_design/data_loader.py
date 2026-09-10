@@ -185,6 +185,7 @@ def load_network_data(data_dir: str | None = None) -> NetworkData:
     grid = pd.read_csv(data_dir / "input_grid.csv")
     network = pd.read_csv(data_dir / "network.csv")
     network["stno"] = network["stno"].astype(str)
+    network["elev"] = network["elev"].astype(float)
     di_avrg = _resolve_di_avrg(data_dir / "DI_avrg.csv", method_row)
 
     raster = _build_raster_mapping(grid)

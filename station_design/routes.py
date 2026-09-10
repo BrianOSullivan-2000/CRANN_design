@@ -53,7 +53,7 @@ def _network_payload(base, st: state_mod.SessionState):
         stations.append({
             "id": row["stno"],
             "location": None if row["location"] != row["location"] else row["location"],
-            "isOriginal": row["original"],
+            "stationGroup": row["group"],
             "lat": float(lats[i]),
             "lon": float(lons[i]),
             "east": float(row["east"]),
@@ -155,14 +155,15 @@ def api_add_station():
     except (KeyError, TypeError, ValueError):
         return jsonify({"error": "Expected numeric 'lat' and 'lon'."}), 400
     station_location = payload["location"]
+    station_group = payload.get("group") or "Candidate"
     elev = payload.get("elev")
     stno = payload.get("id")
 
     if stno is not None:
         station_info = base.network[base.network["stno"] == stno].copy()
-        station_meta = station_info[["stno", "location", "elev", "original"]].iloc[0]
+        station_meta = station_info[["stno", "location", "elev", "group"]].iloc[0]
         east, north = int(station_info["east"].iloc[0]), int(station_info["north"].iloc[0])
-        station_info = station_info.drop(["stno", "east", "north", "location", "elev", "original"], axis=1, errors="ignore")
+        station_info = station_info.drop(["stno", "east", "north", "location", "elev", "group"], axis=1, errors="ignore")
         
     else:
         station_info = None
@@ -177,7 +178,7 @@ def api_add_station():
             coords, 
             st.grid.drop(["elev"], axis=1, errors="ignore"), 
             st.di_avrg, 
-            st.network.drop(["stno", "location", "elev", "original"], axis=1, errors="ignore"),
+            st.network.drop(["stno", "location", "elev", "group"], axis=1, errors="ignore"),
             station_info=station_info,
             remove=False
         )
@@ -186,7 +187,7 @@ def api_add_station():
 
     if stno is not None:
         elev = station_meta["elev"]
-        is_original = station_meta["original"]
+        station_group = station_meta["group"]
         station_id = station_meta["stno"]
         station_location = station_meta["location"]
         if pd.isna(station_location):
@@ -194,7 +195,6 @@ def api_add_station():
     else:
         if elev is None:
             elev = sample_new_location(coords, st.grid[["east", "north", "elev"]]).iloc[0]["elev"]
-        is_original = False
         station_id = state_mod.next_station_id(st)
         st.station_notes[station_id] = ""
 
@@ -204,8 +204,8 @@ def api_add_station():
         pd.concat([st.network["elev"], pd.Series([elev])], ignore_index=True)
     )
     new_network.insert(
-        0, "original",
-        pd.concat([st.network["original"], pd.Series([is_original])], ignore_index=True)
+        0, "group",
+        pd.concat([st.network["group"], pd.Series([station_group])], ignore_index=True)
     )
     new_network.insert(
         0, "stno",
@@ -220,7 +220,7 @@ def api_add_station():
 
     return jsonify({
         "station": {
-            "id": station_id, "isOriginal": bool(is_original),
+            "id": station_id, "stationGroup": station_group,
             "lat": lat, "lon": lon, 
             "east": east, "north": north, 
             "location": station_location,
@@ -252,7 +252,7 @@ def api_remove_station(station_id):
             coords, 
             st.grid.drop(["elev"], axis=1, errors="ignore"),
             st.di_avrg, 
-            st.network.drop(["stno", "location", "elev", "original"], axis=1, errors="ignore"),
+            st.network.drop(["stno", "location", "elev", "group"], axis=1, errors="ignore"),
             remove=True
         )
     except Exception as exc:  # noqa: BLE001
@@ -282,11 +282,12 @@ def api_update_station(station_id):
         "id": "stno",
         "location": "location",
         "elev": "elev",
-        "notes": "notes"
+        "notes": "notes",
+        "stationGroup": "group",
     }[payload.get("entry_type")]
     new_value = payload.get("value")
 
-    if entry_type in ["stno", "location", "elev"]:
+    if entry_type in ["stno", "location", "elev", "group"]:
         st.network.loc[st.network["stno"] == station_id, entry_type] = new_value
 
     if entry_type == "notes":
@@ -359,19 +360,27 @@ def upload_csv():
         )
         lons, lats = coords[:, 0], coords[:, 1]
 
+    if request.form.get("group"):
+        df["Group"] = request.form.get("group")
+    elif "Group" in df.columns:
+        df["Group"] = df["Group"].fillna("Candidate")
+        df.loc[df["Group"].astype(str).str.strip() == "", "Group"] = "Candidate"
+    else:
+        df["Group"] = "Candidate"
+        
     df = df.rename(columns={
         "ID": "stno",
         "Location": "location",
         "Easting": "east",
         "Northing": "north",
-        "Elevation": "elev"
+        "Elevation": "elev",
+        "Group": "group",
     })
 
     df["stno"] = df["stno"].astype(str)
     existing_stnos = set(df["stno"]) & set(st.network["stno"])
     if existing_stnos:
         df = df[~df["stno"].isin(existing_stnos)]
-
 
     missing_stno = df["stno"].isna() | df["stno"].astype(str).str.strip().eq("")
     df.loc[missing_stno, "stno"] = [
@@ -386,7 +395,7 @@ def upload_csv():
             coords, 
             st.grid.drop(["elev"], axis=1, errors="ignore"), 
             st.di_avrg, 
-            st.network.drop(["stno", "location", "elev", "original"], axis=1, errors="ignore"),
+            st.network.drop(["stno", "location", "elev", "group"], axis=1, errors="ignore"),
             remove=False
         )
     except Exception as exc:  # noqa: BLE001 - surface a clean message to the UI
@@ -394,7 +403,6 @@ def upload_csv():
 
     if df["elev"].isna().any():
         elevs = sample_new_location(coords, st.grid[["east", "north", "elev"]])["elev"]
-        print(elevs)
         df.loc[df["elev"].isna(), "elev"] = elevs[df["elev"].isna()]
 
     new_network = new_network.reset_index(drop=True)
@@ -403,8 +411,8 @@ def upload_csv():
         pd.concat([st.network["elev"], df["elev"]], ignore_index=True)
     )
     new_network.insert(
-        0, "original",
-        pd.concat([st.network["original"], pd.Series(False, index=range(len(df)))], ignore_index=True)
+        0, "group",
+        pd.concat([st.network["group"], df["group"]], ignore_index=True)
     )
     new_network.insert(
         0, "stno",
@@ -425,7 +433,7 @@ def upload_csv():
         new_stations.append({
             "id": row["stno"],
             "location": None if row["location"] != row["location"] else row["location"],
-            "isOriginal": False,
+            "stationGroup": row["group"],
             "lon": float(lons[i]),
             "lat": float(lats[i]),
             "east": float(row["east"]),
@@ -457,7 +465,7 @@ def download_csv():
     csv_data += f"Improvement from Baseline,{delta:.4f}%\n"
     csv_data += "\n"
 
-    csv_data += "ID,Location,Latitude,Longitude,Elevation,Notes\n"
+    csv_data += "ID,Location,Latitude,Longitude,Elevation,Group,Notes\n"
 
     for _, row in st.network.iterrows():
         coords = change_projection(
@@ -466,7 +474,7 @@ def download_csv():
         )
         lon, lat = coords[:, 0][0], coords[:, 1][0]
         
-        csv_data += f"{row['stno']},{row['location']},{lat:.4f},{lon:.4f},{row['elev']},{st.station_notes.get(row['stno'])}\n"
+        csv_data += f"{row['stno']},{row['location']},{lat:.4f},{lon:.4f},{row['elev']},{row['group']},{st.station_notes.get(row['stno'])}\n"
     
     csv_file = io.BytesIO(csv_data.encode("utf-8"))
 
