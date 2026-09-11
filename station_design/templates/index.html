@@ -927,9 +927,12 @@
     const groupSelect = document.getElementById("input-group");
     const groupBar = document.getElementById("input-group-bar");
 
-    const groupIndex = getStationGroupIndex(groupSelect.value);
-
-    groupBar.className = `group-${groupIndex}`;
+    if (state.station_groups.has(groupSelect.value)) {
+      const groupIndex = getStationGroupIndex(groupSelect.value);
+      groupBar.className = `group-${groupIndex}`;
+    } else{
+      groupBar.className = "";
+    }
   }
 
   function getStationGroupIndex(stationGroup) {
@@ -1163,9 +1166,9 @@
 
       const info = document.createElement("span");
       info.className = "item-coords";
-      info.textContent = s.stationGroup === "Daily Rain Provisional"
-        ? (s.location === null ? `STNO ${s.id}` : `STNO ${s.id} (${s.location})`)
-        : (s.location === null ? `${s.id}` : `${s.id} (${s.location})`);
+      info.textContent = s.stationGroup === "Daily Rain Provisional" 
+        ? (!s.location ? `STNO ${s.id}` : `STNO ${s.id} (${s.location})`) 
+        : (!s.location ? `${s.id}` : `${s.id} (${s.location})`);
       makeEditable(s, info, "id");
 
       const actions = document.createElement("div");
@@ -1351,6 +1354,8 @@
       for (const id of Array.from(state.stations.keys())) removeStationMarker(id);
       state.stations.clear();
       state.station_groups.clear();
+      updateGroupBar();
+      updateGroupSelect();
       paintFullRaster(result.raster);
       for (const s of result.stations) addStationMarker(s);
       renderStats(result.stats);
@@ -1454,7 +1459,7 @@
       document.removeEventListener("keydown", handleUploadEscape);
   }
 
-  async function uploadNetworkData(file) {
+  async function uploadNetworkData(file, stationGroup=null) {
     if (state.busy) return;
     state.busy = true;
     document.body.classList.add("busy");
@@ -1531,6 +1536,7 @@
         newGroupInput.style.display = "inline-block";
         newGroupInput.focus();
       }
+      updateGroupBar();
     });
 
     groupSelect.addEventListener("change", () => {
@@ -1541,6 +1547,7 @@
         newGroupInput.style.display = "none";
         updateGroupBar();
       }
+      updateGroupSelect();
     });
 
     newGroupInput.addEventListener("keydown", (e) => {
@@ -1573,6 +1580,7 @@
       ) {
         newGroupInput.style.display = "none";
         newGroupInput.value = "";
+        updateGroupSelect();
       }
     });
 

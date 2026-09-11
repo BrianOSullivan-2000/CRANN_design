@@ -362,8 +362,8 @@ def upload_csv():
         )
         lons, lats = coords[:, 0], coords[:, 1]
 
-    if request.form.get("group"):
-        df["Group"] = request.form.get("group")
+    if request.form.get("stationGroup"):
+        df["Group"] = request.form.get("stationGroup")
     elif "Group" in df.columns:
         df["Group"] = df["Group"].fillna("Candidate")
         df.loc[df["Group"].astype(str).str.strip() == "", "Group"] = "Candidate"
