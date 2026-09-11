@@ -155,7 +155,9 @@ def api_add_station():
     except (KeyError, TypeError, ValueError):
         return jsonify({"error": "Expected numeric 'lat' and 'lon'."}), 400
     station_location = payload["location"]
-    station_group = payload.get("group") or "Candidate"
+    station_group = payload.get("stationGroup") or "Candidate"
+    if station_group == "__new_group__":
+        station_group = "Candidate"
     elev = payload.get("elev")
     stno = payload.get("id")
 

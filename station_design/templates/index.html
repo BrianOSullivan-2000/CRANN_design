@@ -25,6 +25,17 @@
     --btn-hover: #ebebeb;
     --btn-active: #dfdfdf;
 
+    --group-0: #475569;
+    --group-1: #b45309;
+    --group-2: #12ca0c;
+    --group-3: #20aae0;
+    --group-4: #7c3aed;
+    --group-5: #db2777;
+    --group-6: #dc2626;
+    --group-7: #0891b2;
+    --group-8: #65a30d;
+    --group-9: #4f46e5;
+
     --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
 
@@ -179,7 +190,7 @@
   /* ---------- Inputs & Controls ---------- */
   .row-inputs {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-columns: 1fr 1fr 1fr;
     gap: 4px;
   }
 
@@ -188,21 +199,66 @@
     gap: 8px;
   }
 
-  input[type="text"] {
+  input[type="text"],
+  #input-group {
     box-sizing: border-box;
     width: 100%;
     font-family: var(--font);
     font-size: 12px;
     background: #ffffff;
     border: 1px solid var(--border);
-    color: var(--fg);
+    color: var(--fg) !important;
     padding: 5px 8px;
     outline: none;
     font-variant-numeric: tabular-nums;
+    appearance: none;
   }
 
-  input[type="text"]:focus {
+  input[type="text"]:focus,
+  #input-group:focus {
     border-color: var(--border-focus);
+  }
+
+  #input-group {
+    width: 100%;
+    padding-left: 10px;
+  }
+
+  #input-group-bar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    pointer-events: none;
+  }
+  #input-group-bar.group-0 { background: var(--group-0); }
+  #input-group-bar.group-1 { background: var(--group-1); }
+  #input-group-bar.group-2 { background: var(--group-2); }
+  #input-group-bar.group-3 { background: var(--group-3); }
+  #input-group-bar.group-4 { background: var(--group-4); }
+  #input-group-bar.group-5 { background: var(--group-5); }
+  #input-group-bar.group-6 { background: var(--group-6); }
+  #input-group-bar.group-7 { background: var(--group-7); }
+  #input-group-bar.group-8 { background: var(--group-8); }
+  #input-group-bar.group-9 { background: var(--group-9); }
+
+  .group-select-wrapper {
+    position: relative;
+    width: 100%;
+  }
+
+  .group-select-wrapper::after {
+    content: "";
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    border-right: 1px solid var(--fg);
+    border-bottom: 1px solid var(--fg);
+    transform: translateY(-65%) rotate(45deg);
+    pointer-events: none;
   }
 
   .ui-btn {
@@ -305,10 +361,17 @@
     font-size: 12px;
   }
 
-  .data-item.group-0 { border-left: 6px solid #475569; }
-  .data-item.group-1 { border-left: 6px solid #b45309; }
-  .data-item.group-2 { border-left: 6px solid #12ca0c; }
-  .data-item.group-3 { border-left: 6px solid #20aae0; }
+  .data-item.group-0 { border-left: 6px solid var(--group-0); }
+  .data-item.group-1 { border-left: 6px solid var(--group-1); }
+  .data-item.group-2 { border-left: 6px solid var(--group-2); }
+  .data-item.group-3 { border-left: 6px solid var(--group-3); }
+  .data-item.group-4 { border-left: 6px solid var(--group-4); }
+  .data-item.group-5 { border-left: 6px solid var(--group-5); }
+  .data-item.group-6 { border-left: 6px solid var(--group-6); }
+  .data-item.group-7 { border-left: 6px solid var(--group-7); }
+  .data-item.group-8 { border-left: 6px solid var(--group-8); }
+  .data-item.group-9 { border-left: 6px solid var(--group-9); }
+
   .data-item.removed {
     opacity: 0.5;
     filter: grayscale(100%);
@@ -376,10 +439,16 @@
     border: 1px solid #ffffff;
     box-shadow: 0 1px 3px rgba(0,0,0,0.3);
   }
-  .map-sq-group-0 { background: #212b38; }
-  .map-sq-group-1 { background: #b45309; }
-  .map-sq-group-2 { background: #12ca0c; }
-  .map-sq-group-3 { background: #20aae0; }
+  .map-sq-group-0 { background: var(--group-0); }
+  .map-sq-group-1 { background: var(--group-1); }
+  .map-sq-group-2 { background: var(--group-2); }
+  .map-sq-group-3 { background: var(--group-3); }
+  .map-sq-group-4 { background: var(--group-4); }
+  .map-sq-group-5 { background: var(--group-5); }
+  .map-sq-group-6 { background: var(--group-6); }
+  .map-sq-group-7 { background: var(--group-7); }
+  .map-sq-group-8 { background: var(--group-8); }
+  .map-sq-group-9 { background: var(--group-9); }
   .map-sq-removed { background: #757575; }
   .map-star-marker {
       color: #FFD700;
@@ -556,6 +625,11 @@
           <input type="text" id="input-lat" placeholder="Latitude" inputmode="decimal">
           <input type="text" id="input-lon" placeholder="Longitude" inputmode="decimal">
           <input type="text" id="input-location" placeholder="Station Name" inputmode="decimal">
+          <div class="group-select-wrapper">
+            <span id="input-group-bar"></span>
+            <select id="input-group"></select>
+          </div>
+          <input type="text" id="input-new-group" placeholder="Enter new group..." style="display: none;">
           <input type="text" id="input-elev" placeholder="Elevation" inputmode="decimal">
           <button id="btn-add-coords" class="ui-btn" type="button">Add</button>
         </div>
@@ -829,6 +903,35 @@
     state.ctx.putImageData(state.imageData, 0, 0);
   }
 
+  function updateGroupSelect() {
+    const groupSelect = document.getElementById("input-group");
+    const currentValue = groupSelect.value;
+
+    groupSelect.innerHTML = `
+      <option value="__new_group__" selected>+ Add group...</option>
+    ` + Array.from(state.station_groups.keys())
+      .filter(group => group !== "Daily Rain Provisional")
+      .map(group => `
+        <option value="${group}">${group}</option>
+      `)
+      .join("");
+
+    if (currentValue && currentValue !== "__new_group__") {
+      groupSelect.value = currentValue;
+    } else {
+      groupSelect.value = "__new_group__";
+    }
+  }
+
+  function updateGroupBar() {
+    const groupSelect = document.getElementById("input-group");
+    const groupBar = document.getElementById("input-group-bar");
+
+    const groupIndex = getStationGroupIndex(groupSelect.value);
+
+    groupBar.className = `group-${groupIndex}`;
+  }
+
   function getStationGroupIndex(stationGroup) {
 
       if (stationGroup === "__new_group__") {
@@ -840,11 +943,13 @@
             stationGroup,
             state.station_groups.size
         );
+
+        updateGroupSelect();
+        updateGroupBar();
       }
 
     return state.station_groups.get(stationGroup);
   }
-
   function markerIcon(stationGroup, highlighted = false, removed = false) {
       if (highlighted) {
           return L.divIcon({
@@ -953,8 +1058,13 @@
       if (info.tagName === "SELECT") {
 
         input.addEventListener("change", async () => {
+
+          if (input.value === "__new_group__") {
+            return;
+          }
+
           await executeEdit(s, input, entryType);
-          info.textContent = input.value;
+          renderStationList();
         });
 
       } else {
@@ -1004,8 +1114,6 @@
         }),
       });
     }
-
-    input.textContent = newValue;
   
     if (entryType === "stationGroup") {
       s.marker.setIcon(markerIcon(s.stationGroup, false, s.removed));
@@ -1037,13 +1145,6 @@
         return a.id.localeCompare(b.id, undefined, { numeric: true });
     });
   
-    const groupOptions = Array.from(state.station_groups.keys())
-      .filter(group => group !== "Daily Rain Provisional")
-      .map(group => `
-        <option value="${group}">${group}</option>
-      `)
-      .join("");
-
     for (const s of rows) {
       const item = document.createElement("div");
 
@@ -1079,6 +1180,13 @@
       details.className = "station-details"; 
       details.style.display = "none";
 
+      const groupOptions = Array.from(state.station_groups.keys())
+        .filter(group => group !== "Daily Rain Provisional")
+        .map(group =>  `
+          <option value="${group}" ${group === s.stationGroup ? "selected" : ""}>${group}</option>
+        `)
+        .join("");
+
       let groupHtml;
       if (s.stationGroup === "Daily Rain Provisional") {
         groupHtml = `<span class="detail-group">${s.stationGroup}</span>`;
@@ -1086,7 +1194,7 @@
         groupHtml = `
           <select class="detail-group">
             ${groupOptions}
-            <option value="__new_group__">+ New group...</option>
+            <option value="__new_group__">+ Add group...</option>
           </select>
 
           <input
@@ -1410,6 +1518,78 @@
     document.getElementById("add-coords-controls").style.display = mode === "add" ? "" : "none";
   }
 
+  function renderStationInputField() {
+
+    const groupSelect = document.getElementById("input-group");
+    const newGroupInput = document.getElementById("input-new-group");
+
+    groupSelect.addEventListener("click", () => {
+      if (
+        groupSelect.value === "__new_group__" &&
+        newGroupInput.style.display === "none"
+      ) {
+        newGroupInput.style.display = "inline-block";
+        newGroupInput.focus();
+      }
+    });
+
+    groupSelect.addEventListener("change", () => {
+      if (groupSelect.value === "__new_group__") {
+        newGroupInput.style.display = "inline-block";
+        newGroupInput.focus();
+      } else {
+        newGroupInput.style.display = "none";
+        updateGroupBar();
+      }
+    });
+
+    newGroupInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const newGroup = newGroupInput.value.trim();
+
+        if (!newGroup) {
+          return;
+        }
+
+        const option = document.createElement("option");
+        option.value = newGroup;
+        option.textContent = newGroup;
+
+        groupSelect.appendChild(option);
+        groupSelect.value = newGroup;
+        
+        updateGroupBar();
+
+        newGroupInput.style.display = "none";
+        newGroupInput.value = "";
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (
+        newGroupInput.style.display !== "none" &&
+        !newGroupInput.contains(e.target) &&
+        !groupSelect.contains(e.target)
+      ) {
+        newGroupInput.style.display = "none";
+        newGroupInput.value = "";
+      }
+    });
+
+    document.getElementById("btn-add-coords").addEventListener("click", () => {
+      const lat = parseFloat(document.getElementById("input-lat").value);
+      const lon = parseFloat(document.getElementById("input-lon").value);
+      const location = document.getElementById("input-location").value;
+      const elev = parseFloat(document.getElementById("input-elev").value);
+      const group = document.getElementById("input-group").value;
+      if (Number.isNaN(lat) || Number.isNaN(lon)) {
+        showError("Please enter valid decimal coordinates.");
+        return;
+      }
+      addStationAt(lat, lon, location, elev, null, group);
+    });
+  }
+
   async function boot() {
     const data = await api("/api/init", { method: "GET" });
 
@@ -1471,24 +1651,14 @@
     const legendBar = document.querySelector(".legend-bar");
     legendBar.style.background = `linear-gradient(to right, ${stops.join(", ")})`;
 
+    renderStationInputField();
+
     state.map.on("click", (e) => {
-      if (state.mode === "add") addStationAt(e.latlng.lat, e.latlng.lng);
+      if (state.mode === "add") addStationAt(e.latlng.lat, e.latlng.lng, null, null, null, document.getElementById("input-group").value);
     });
 
     document.getElementById("mode-add").addEventListener("click", () => setMode("add"));
     document.getElementById("mode-remove").addEventListener("click", () => setMode("remove"));
-
-    document.getElementById("btn-add-coords").addEventListener("click", () => {
-      const lat = parseFloat(document.getElementById("input-lat").value);
-      const lon = parseFloat(document.getElementById("input-lon").value);
-      const location = document.getElementById("input-location").value;
-      const elev = parseFloat(document.getElementById("input-elev").value);
-      if (Number.isNaN(lat) || Number.isNaN(lon)) {
-        showError("Please enter valid decimal coordinates.");
-        return;
-      }
-      addStationAt(lat, lon, location, elev);
-    });
 
     document.getElementById("btn-upload-csv").addEventListener("click", openUploadPortal);
     document.getElementById("btn-download-csv").addEventListener("click", downloadCSV);
