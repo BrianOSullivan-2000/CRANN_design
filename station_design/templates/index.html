@@ -360,7 +360,6 @@
     padding: 6px 8px;
     font-size: 12px;
   }
-
   .data-item.group-0 { border-left: 6px solid var(--group-0); }
   .data-item.group-1 { border-left: 6px solid var(--group-1); }
   .data-item.group-2 { border-left: 6px solid var(--group-2); }
@@ -456,6 +455,27 @@
       line-height: 40px;
       text-align: center;
       -webkit-text-stroke: 2px #333;
+  }
+
+  /* Map Legend */
+  .map-legend {
+    background: var(--bg-surface);
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    font-size: 13px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 5px 0;
+  }
+
+  .legend-square {
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
   }
 
   /* Upload Portal */
@@ -903,7 +923,7 @@
     state.ctx.putImageData(state.imageData, 0, 0);
   }
 
-  function updateGroupSelect() {
+  function updateGroupSelect(stationGroup = null) {
     const groupSelect = document.getElementById("input-group");
     const currentValue = groupSelect.value;
 
@@ -920,6 +940,10 @@
       groupSelect.value = currentValue;
     } else {
       groupSelect.value = "__new_group__";
+    }
+
+    if (stationGroup && stationGroup !== "Daily Rain Provisional") {
+      groupSelect.value = stationGroup;
     }
   }
 
@@ -947,12 +971,13 @@
         while ([...state.station_groups.values()].includes(index)) { index++; }
         state.station_groups.set(stationGroup, index);
 
-        updateGroupSelect();
+        updateGroupSelect(stationGroup);
         updateGroupBar();
       }
 
     return state.station_groups.get(stationGroup);
   }
+
   function markerIcon(stationGroup, highlighted = false, removed = false) {
       if (highlighted) {
           return L.divIcon({
@@ -972,6 +997,30 @@
           className: `map-sq-marker map-sq-group-${groupIndex}`,
           iconSize: [8, 8],
       });
+  }
+
+  function renderLegend() {
+    let legend = document.querySelector(".map-legend");
+
+    if (!legend) {
+      legend = L.control({ position: "bottomright" });
+      legend.onAdd = function () {
+        return L.DomUtil.create("div", "map-legend");
+      };
+      legend.addTo(state.map);
+    }
+
+    legend = document.querySelector(".map-legend");
+    legend.innerHTML = "";
+
+    for (const [group, index] of state.station_groups) {
+      legend.innerHTML += `
+        <div class="legend-item">
+          <span class="legend-square map-sq-group-${index}"></span>
+          <span>${group}</span>
+        </div>
+      `;
+    }
   }
 
   function addStationMarker(station) {
@@ -1043,15 +1092,15 @@
           newGroupInput.focus();
 
           newGroupInput.addEventListener("keydown", async (e) => {
-              if (e.key === "Enter") {
-                  const newGroup = newGroupInput.value.trim();
-                  if (!newGroup) {
-                      return;
-                  }
-                  input.value = newGroup;
-                  await executeEdit(s, newGroupInput, "stationGroup");
-                  renderStationList();
+            if (e.key === "Enter") {
+              const newGroup = newGroupInput.value.trim();
+              if (!newGroup) {
+                  return;
               }
+              input.value = newGroup;
+              await executeEdit(s, newGroupInput, "stationGroup");
+              renderStationList();
+            }
           });
 
         }
@@ -1292,6 +1341,8 @@
 
       container.appendChild(item);
     }
+
+    renderLegend();
   }
 
   function renderStats(stats) {
