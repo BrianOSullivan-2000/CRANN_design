@@ -79,7 +79,7 @@ def _stats(st: state_mod.SessionState, base):
 
 def _find_header(file, extension, required_columns=None):
     if required_columns is None:
-        required_columns = {"ID", "Location", "Elevation", "Notes"}
+        required_columns = {"ID", "Location", "Elevation", "Group", "Notes"}
     coordinate_pairs = [
         {"Latitude", "Longitude"},
         {"Easting", "Northing"},
@@ -362,13 +362,8 @@ def upload_csv():
         )
         lons, lats = coords[:, 0], coords[:, 1]
 
-    if request.form.get("stationGroup"):
-        df["Group"] = request.form.get("stationGroup")
-    elif "Group" in df.columns:
-        df["Group"] = df["Group"].fillna("Candidate")
-        df.loc[df["Group"].astype(str).str.strip() == "", "Group"] = "Candidate"
-    else:
-        df["Group"] = "Candidate"
+    df["Group"] = df["Group"].fillna("Candidate")
+    df.loc[df["Group"].astype(str).str.strip() == "", "Group"] = "Candidate"
         
     df = df.rename(columns={
         "ID": "stno",

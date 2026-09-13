@@ -693,11 +693,7 @@
 
             <p>
               Station data can be uploaded as a <strong>.csv</strong>, <strong>.txt</strong>, or <strong>.xlsx</strong> file.
-              The required columns are <strong>ID</strong>, <strong>Location</strong>, <strong>Elevation</strong>, and <strong>Notes</strong>.
-            </p>
-
-            <p>
-              You can also add the column <strong>Group</strong> or specify a group before upload.
+              The required columns are <strong>ID</strong>, <strong>Location</strong>, <strong>Elevation</strong>, <strong>Group</strong>, and <strong>Notes</strong>.
             </p>
 
             <p>
@@ -716,6 +712,7 @@
                     <th>Latitude</th>
                     <th>Longitude</th>
                     <th>Elevation</th>
+                    <th>Group</th>
                     <th>Notes</th>
                   </tr>
                 </thead>
@@ -726,6 +723,7 @@
                     <td>53.36</td>
                     <td>-6.35</td>
                     <td>48</td>
+                    <td>Tucson</td>
                     <td></td>
                   </tr>
                   <tr>
@@ -734,6 +732,7 @@
                     <td>52.36</td>
                     <td>-6.42</td>
                     <td>0</td>
+                    <td>Climate AWS</td>
                     <td></td>
                   </tr>
                   <tr>
@@ -742,6 +741,7 @@
                     <td>53.33</td>
                     <td>-9.90</td>
                     <td>21</td>
+                    <td>Synop</td>
                     <td>C-CAPs Research Facility</td>
                   </tr>
                 </tbody>
@@ -942,10 +942,10 @@
       }
       
       if (!state.station_groups.has(stationGroup)) {
-        state.station_groups.set(
-            stationGroup,
-            state.station_groups.size
-        );
+
+        let index = 0;
+        while ([...state.station_groups.values()].includes(index)) { index++; }
+        state.station_groups.set(stationGroup, index);
 
         updateGroupSelect();
         updateGroupBar();
@@ -1007,6 +1007,15 @@
       } else {
         state.map.removeLayer(entry.marker);
         state.stations.delete(id);
+
+        const hasStations = Array.from(state.stations.values())
+          .some(s => s.stationGroup === entry.stationGroup);
+        if (!hasStations) {
+          state.station_groups.delete(entry.stationGroup);
+          updateGroupSelect();
+          updateGroupBar();
+        }
+        
       }
       renderStationList();
   }
@@ -1459,7 +1468,7 @@
       document.removeEventListener("keydown", handleUploadEscape);
   }
 
-  async function uploadNetworkData(file, stationGroup=null) {
+  async function uploadNetworkData(file) {
     if (state.busy) return;
     state.busy = true;
     document.body.classList.add("busy");
@@ -1468,7 +1477,6 @@
     try {
       const formData = new FormData();
       formData.append("file", file);
-      formData.append("group", stationGroup);
       const result = await api("/api/upload_csv", { 
         method: "POST",
         body: formData 
@@ -1530,7 +1538,7 @@
 
     groupSelect.addEventListener("click", () => {
       if (
-        groupSelect.value === "__new_group__" &&
+        state.station_groups.size < 2 &&
         newGroupInput.style.display === "none"
       ) {
         newGroupInput.style.display = "inline-block";
