@@ -435,8 +435,10 @@
 
   /* Map Markers */
   .map-sq-marker {
-    border: 1px solid #ffffff;
+    border: 0.5px solid #ffffff;
     box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    font-size: 10px;
+    line-height: 10px;
   }
   .map-sq-group-0 { background: var(--group-0); }
   .map-sq-group-1 { background: var(--group-1); }
@@ -988,14 +990,14 @@
       } else if (removed) {
           return L.divIcon({
               className: "map-sq-marker map-sq-removed",
-              iconSize: [8, 8],
+              iconSize: [11, 11],
           });
       }
       
       const groupIndex = getStationGroupIndex(stationGroup);
       return L.divIcon({
           className: `map-sq-marker map-sq-group-${groupIndex}`,
-          iconSize: [8, 8],
+          iconSize: [11, 11],
       });
   }
 
