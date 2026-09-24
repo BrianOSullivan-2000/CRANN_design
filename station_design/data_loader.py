@@ -183,9 +183,19 @@ def load_network_data(data_dir: str | None = None) -> NetworkData:
     method_row = int(os.environ.get("DI_METHOD_ROW", "2"))
 
     grid = pd.read_csv(data_dir / "input_grid.csv")
+    if "elev" not in grid.columns:
+        grid["elev"] = 0.0
     network = pd.read_csv(data_dir / "network.csv")
     network["stno"] = network["stno"].astype(str)
-    network["elev"] = network["elev"].astype(float)
+    if "elev" in network.columns:
+        network["elev"] = network["elev"].astype(float)
+    else:
+        network["elev"] = 0.0
+
+    if "group" in network.columns:
+        network["group"] = network["group"].astype(str)
+    else:
+        network["group"] = "Default"
     di_avrg = _resolve_di_avrg(data_dir / "DI_avrg.csv", method_row)
 
     raster = _build_raster_mapping(grid)

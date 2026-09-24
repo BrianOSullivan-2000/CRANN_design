@@ -5,3 +5,12 @@ scipy>=1.11
 matplotlib>=3.8
 pyproj>=3.6
 waitress>=3.0
+plotly
+shapely
+meshpy
+rasterio
+geopandas
+fiona
+pyproj
+waitress
+gunicorn
