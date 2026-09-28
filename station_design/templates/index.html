@@ -1561,7 +1561,7 @@
     document.body.classList.add("busy");
     showError(null);
     try {
-      window.location.href = "/api/download_csv";
+      window.location.href = `${APP_BASE}/api/download_csv`;
     } catch (err){
       showError(err.message);
     }
