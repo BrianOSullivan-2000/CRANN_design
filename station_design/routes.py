@@ -450,10 +450,6 @@ def upload_csv():
 @bp.route("/api/download_csv", methods=["GET"])
 def download_csv():
 
-
-    print("DOWNLOAD CSV ENDPOINT HIT")
-
-    
     base = _base()
     st = state_mod.get_session(_session_id(), base)
 
