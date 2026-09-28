@@ -1,5 +1,6 @@
 Flask>=3.0
 pandas>=2.0
+openpyxl
 numpy>=1.26
 scipy>=1.11
 matplotlib>=3.8
