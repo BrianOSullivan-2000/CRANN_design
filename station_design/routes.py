@@ -86,9 +86,24 @@ def _find_header(file, extension, required_columns=None):
     ]
 
     if extension in {"csv", "txt"}:
-        preview = pd.read_csv(file, header=None, nrows=200)
+        try:
+            file.seek(0)
+            preview = pd.read_csv(
+                file,
+                header=None,
+                nrows=2000,
+                encoding="utf-8-sig"
+            )
+        except UnicodeDecodeError:
+            file.seek(0)
+            preview = pd.read_csv(
+                file,
+                header=None,
+                nrows=2000,
+                encoding="cp1252"
+            )
     elif extension == "xlsx":
-        preview = pd.read_excel(file, sheet_name=0, header=None, nrows=200)
+        preview = pd.read_excel(file, sheet_name=0, header=None, nrows=2000)
 
     best_missing = required_columns
     best_missing_coordinates = True
@@ -343,7 +358,19 @@ def upload_csv():
 
     file.seek(0)
     if extension in {"csv", "txt"}:
-        df = pd.read_csv(file, header=header_row)
+        try:
+            df = pd.read_csv(
+                file,
+                header=header_row,
+                encoding="utf-8-sig"
+            )
+        except UnicodeDecodeError:
+            file.seek(0)
+            df = pd.read_csv(
+                file,
+                header=header_row,
+                encoding="cp1252"
+            )
     elif extension == "xlsx":
         df = pd.read_excel(file, sheet_name=0, header=header_row)
 
