@@ -715,7 +715,7 @@
 
             <p>
               Station data can be uploaded as a <strong>.csv</strong>, <strong>.txt</strong>, or <strong>.xlsx</strong> file.
-              The required columns are <strong>ID</strong>, <strong>Location</strong>, <strong>Elevation</strong>, <strong>Group</strong>, and <strong>Notes</strong>.
+              The required columns are <strong>ID</strong>, <strong>Location</strong>, <strong>Elevation</strong>, <strong>Station Type</strong>, <strong>Group</strong>, and <strong>Notes</strong>.
             </p>
 
             <p>
@@ -734,6 +734,7 @@
                     <th>Latitude</th>
                     <th>Longitude</th>
                     <th>Elevation</th>
+                    <th>Station Type</th>
                     <th>Group</th>
                     <th>Notes</th>
                   </tr>
@@ -745,7 +746,8 @@
                     <td>53.36</td>
                     <td>-6.35</td>
                     <td>48</td>
-                    <td>Tucson</td>
+                    <td>tucson</td>
+                    <td>Synop</td>
                     <td></td>
                   </tr>
                   <tr>
@@ -754,6 +756,7 @@
                     <td>52.36</td>
                     <td>-6.42</td>
                     <td>0</td>
+                    <td>me_automatic_climate_aws</td>
                     <td>Climate AWS</td>
                     <td></td>
                   </tr>
@@ -763,6 +766,7 @@
                     <td>53.33</td>
                     <td>-9.90</td>
                     <td>21</td>
+                    <td>tucson</td>
                     <td>Synop</td>
                     <td>C-CAPs Research Facility</td>
                   </tr>
@@ -1072,7 +1076,7 @@
 
   function makeEditable(s, info, entryType) {
     
-    if (s.stationGroup === "Daily Rain Provisional" && ["id", "location", "elev", "stationGroup"].includes(entryType)) {
+    if (s.stationGroup === "Daily Rain Provisional" && ["id", "location", "elev", "stationtype", "stationGroup"].includes(entryType)) {
       return;
     }
     
@@ -1167,7 +1171,7 @@
       s[entryType] = newValue;
     }
   
-    if (["id", "location", "elev", "notes", "stationGroup"].includes(entryType)) {
+    if (["id", "location", "elev", "stationtype", "notes", "stationGroup"].includes(entryType)) {
       await api(`/api/stations/${station_id}`, {
         method: "PATCH",
         body: JSON.stringify({
@@ -1290,6 +1294,11 @@
         </div>
 
         <div class="detail-row">
+          <strong>Station Type:</strong>
+          <span class="detail-stationtype">${s.stationtype ?? "NA"}</span>
+        </div>
+
+        <div class="detail-row">
           <strong>Group:</strong>
           ${groupHtml}
         </div>
@@ -1310,6 +1319,9 @@
       const elevInfo = details.querySelector(".detail-elev");
       makeEditable(s, elevInfo, "elev");
 
+      const stationtypeInfo = details.querySelector(".detail-stationtype");
+      makeEditable(s, stationtypeInfo, "stationtype");
+
       const groupInfo = details.querySelector(".detail-group");
       makeEditable(s, groupInfo, "stationGroup");
 
@@ -1327,7 +1339,7 @@
       delBtn.className = "btn-tiny del";
       if (s.removed) {
           delBtn.textContent = "Add";
-          delBtn.addEventListener("click", () => addStationAt(s.lat, s.lon, s.location, s.elev, s.id, s.stationGroup));
+          delBtn.addEventListener("click", () => addStationAt(s.lat, s.lon, s.location, s.elev, s.stationtype, s.id, s.stationGroup));
       } else {
           delBtn.textContent = "Remove";
           delBtn.addEventListener("click", () => removeStation(s.id));
@@ -1356,7 +1368,7 @@
     deltaEl.style.color = delta < 0 ? "#15803d" : (delta > 0 ? "#b91c1c" : "inherit");
   }
 
-  async function addStationAt(lat, lon, location = null, elev = null, id = null, stationGroup = null) {
+  async function addStationAt(lat, lon, location = null, elev = null, stationtype = null, id = null, stationGroup = null) {
     if (state.busy) return;
     state.busy = true;
     document.body.classList.add("busy");
@@ -1364,7 +1376,7 @@
     try {
       const result = await api("/api/stations", {
         method: "POST",
-        body: JSON.stringify({ lat, lon, location, elev, id, stationGroup }),
+        body: JSON.stringify({ lat, lon, location, elev, stationtype, id, stationGroup }),
       });
       paintFullRaster(result.raster);
 
@@ -1654,7 +1666,7 @@
         showError("Please enter valid decimal coordinates.");
         return;
       }
-      addStationAt(lat, lon, location, elev, null, group);
+      addStationAt(lat, lon, location, elev, null, null, group);
     });
   }
 
@@ -1722,7 +1734,7 @@
     renderStationInputField();
 
     state.map.on("click", (e) => {
-      if (state.mode === "add") addStationAt(e.latlng.lat, e.latlng.lng, null, null, null, document.getElementById("input-group").value);
+      if (state.mode === "add") addStationAt(e.latlng.lat, e.latlng.lng, null, null, null, null, document.getElementById("input-group").value);
     });
 
     document.getElementById("mode-add").addEventListener("click", () => setMode("add"));
