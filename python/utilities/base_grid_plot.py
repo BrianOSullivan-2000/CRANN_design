@@ -101,7 +101,7 @@ def base_grid_plot(grid, stations=None,
         ax.scatter(
             background_stations["east"],
             background_stations["north"],
-            s=50,
+            s=15,
             c="lightgrey",
             edgecolors="black",
             linewidth=0.5,
