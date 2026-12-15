@@ -266,13 +266,16 @@ def get_permutation_importance(
     crit, rng,
     val_data
 ):
-    if crit not in ("difference", "quotient"):
-        raise ValueError("crit must be 'difference' or 'quotient'")
+    if crit not in ("difference", "quotient", "difference_rmse", "quotient_rmse"):
+        raise ValueError(
+            "crit must be 'difference', 'quotient', 'difference_rmse', or 'quotient_rmse'"
+        )
 
     ## Need y and y_baseline to get original loss
     y = val_data["y"].to_numpy(dtype=float)
     y_baseline = predict_from_bfs(coefs, bfs)
     baseline_mse = estimation_error(y_baseline, y).mean()
+    baseline_loss = np.sqrt(baseline_mse) if crit.endswith("_rmse") else baseline_mse
 
     rng = np.random.default_rng(rng)
 
@@ -306,14 +309,15 @@ def get_permutation_importance(
             }
         )
         permuted_mse = estimation_error(y_perm, y).mean()
+        permuted_loss = np.sqrt(permuted_mse) if crit.endswith("_rmse") else permuted_mse
 
-        if crit == "difference":
-            loss_diff = np.maximum(permuted_mse - baseline_mse, 0)
+        if crit in ("difference", "difference_rmse"):
+            loss_diff = np.maximum(permuted_loss - baseline_loss, 0)
             loss_diffs.append(loss_diff)
 
-        elif crit == "quotient":
+        elif crit in ("quotient", "quotient_rmse"):
             loss_diff = np.maximum(
-                (permuted_mse - baseline_mse) / baseline_mse * 100, 0
+                (permuted_loss - baseline_loss) / baseline_loss * 100, 0
             )
             loss_diffs.append(loss_diff)
 
@@ -418,11 +422,15 @@ YEAR = 2024
 MONTH = 1
 COMPLETENESS_CUTOFF = 0.70
 IMPORTANCE_TYPE = "permutation"
-ERROR_CRITERIA = "difference"
+ERROR_CRITERIA = "difference_rmse"
 PLOT_DAILY_GRID = True
 PREDICTORS = ("east", "north", "LTA")
 # SPATIAL_MODEL = {"pars": [0.15, 0.05, 100], "betahat": None}
 SPATIAL_MODEL = None
+
+## If True, use the final QC stations to calculate loss
+CHECK_AGAINST_AUX_OBS = True
+
 
 seed = 222
 rng = np.random.default_rng(seed)
@@ -454,13 +462,18 @@ val_rainfall = monthly_data["val_rainfall"]
 daily_importance_scores = []
 
 ## Save the fitted spatial model for each day (if not provided)
-if SPATIAL_MODEL is not None:
+if SPATIAL_MODEL is None:
     daily_spatial_models = []
 
 ## Path for the Figures
 plot_directory = Path("Figures") / "kriging_tests"
+
 if SPATIAL_MODEL is not None:
     plot_directory /= "fixed_spatial_model"
+
+if not CHECK_AGAINST_AUX_OBS:
+    plot_directory /= "self_test"
+
 plot_directory /= IMPORTANCE_TYPE
 if ERROR_CRITERIA is not None:
     plot_directory /= ERROR_CRITERIA
@@ -471,7 +484,11 @@ for day_number in range(1, calendar.monthrange(YEAR, MONTH)[1] + 1):
     print(f"Processing {YEAR:04d}-{MONTH:02d}-{day_number:02d}")
 
     daily_rain = rainfall[rainfall["day"] == day_number].pipe(prepare_daily_data)
-    daily_val = val_rainfall[val_rainfall["day"] == day_number].pipe(prepare_daily_data)
+
+    if CHECK_AGAINST_AUX_OBS:
+        daily_val = val_rainfall[val_rainfall["day"] == day_number].pipe(prepare_daily_data)
+    else:
+        daily_val = daily_rain.copy()
 
     ## Fit spatial model to data
     if SPATIAL_MODEL is not None:
@@ -481,7 +498,7 @@ for day_number in range(1, calendar.monthrange(YEAR, MONTH)[1] + 1):
             df=daily_rain,
             grid=grid,
             cov_function="Exp",
-            predictors=("east", "north", "LTA"),
+            predictors=PREDICTORS,
             init_pars=[0.001, 0.0001, 150],
             lower=[1e-8, 0, 10],
             upper=[0.5, 0.1, 1000],
@@ -517,11 +534,11 @@ for day_number in range(1, calendar.monthrange(YEAR, MONTH)[1] + 1):
 
         ## Need basis functions for the actual stations and grid
         station_bfs = get_basis_functions(
-            daily_rain, spatial_model, predictors=("east", "north", "LTA")
+            daily_rain, spatial_model, predictors=PREDICTORS
         )
         grid_bfs = get_basis_functions(
             daily_rain, spatial_model, grid,
-            predictors=("east", "north", "LTA")
+            predictors=PREDICTORS
         )
 
         ## Weighted feature space and get DI for grid
@@ -540,7 +557,7 @@ for day_number in range(1, calendar.monthrange(YEAR, MONTH)[1] + 1):
         plot_DI_grid(
             grid, DIgrid, plot_destination,
             station_locations=daily_rain,
-            bg_station_locations=daily_val,
+            # bg_station_locations=daily_val,
         )
 
 
