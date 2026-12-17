@@ -48,8 +48,8 @@ def add_monthly_LTAs(rain_data, ltas, month):
 ## Transform function for daily data
 def prepare_daily_data(rain_data):
     rain_data = rain_data.copy()
-    rain_data["y"] = np.log1p(rain_data["rainfall"])
-    # rain_data["y"] = np.log1p(rain_data["rainfall"] / rain_data["LTA"])
+    # rain_data["y"] = np.log1p(rain_data["rainfall"])
+    rain_data["y"] = np.log1p(rain_data["rainfall"] / rain_data["LTA"])
     return rain_data
 
 
@@ -326,15 +326,82 @@ def get_permutation_importance(
 
 
 
+## Measure importance by loss after leaving feature out
+def get_LOO_importance(
+        coefs, bfs, data,
+        crit, val_data, spatial_model_config
+    ):
+    if crit not in ("difference", "quotient", "difference_rmse", "quotient_rmse"):
+        raise ValueError(
+            "crit must be 'difference', 'quotient', 'difference_rmse', or 'quotient_rmse'"
+        )
+
+    ## First need baseline
+    y = val_data["y"].to_numpy(dtype=float)
+    y_baseline = predict_from_bfs(coefs, bfs)
+    baseline_mse = estimation_error(y_baseline, y).mean()
+    baseline_loss = np.sqrt(baseline_mse) if crit.endswith("_rmse") else baseline_mse
+
+    ## Split linear and basis functions
+    linear_functions = bfs["linear_functions"]
+    basis_functions = bfs["basis_functions"]
+
+    ## Loop over each feature, drop it, and calculate loss each time
+    loss_diffs = []
+    n_linear = linear_functions.shape[1] - 1
+    for i in range(n_linear + basis_functions.shape[1]):
+        loo_config = spatial_model_config.copy()
+        if i < n_linear:
+            predictors = spatial_model_config["predictors"]
+            loo_config["predictors"] = predictors[:i] + predictors[i + 1:]
+            loo_data = data
+        else:
+            stno = data["stno"].iloc[i - n_linear]
+            loo_data = data.loc[data["stno"] != stno]
+
+        loo_model = fit_spatial_model(
+            df=loo_data, grid=val_data, **loo_config
+        )
+        loo_coefs = get_basis_function_coefs(
+            loo_data, loo_model, predictors=loo_config["predictors"]
+        )
+        loo_bfs = get_basis_functions(
+            loo_data, loo_model, grid=val_data,
+            predictors=loo_config["predictors"],
+        )
+        y_loo = predict_from_bfs(loo_coefs, loo_bfs)
+        loo_mse = estimation_error(y_loo, y).mean()
+        loo_loss = np.sqrt(loo_mse) if crit.endswith("_rmse") else loo_mse
+
+        if crit in ("difference", "difference_rmse"):
+            loss_diff = np.maximum(loo_loss - baseline_loss, 0)
+            loss_diffs.append(loss_diff)
+
+        elif crit in ("quotient", "quotient_rmse"):
+            loss_diff = np.maximum(
+                (loo_loss - baseline_loss) / baseline_loss * 100, 0
+            )
+            loss_diffs.append(loss_diff)
+
+    return loss_diffs
+
+
+
+    
 ## Generic function to get importance measure
 def get_importance(
-    coefs, bfs, type, crit=None, rng=None, val_data=None,
+    type, coefs=None, bfs=None, data=None, crit=None, rng=None, val_data=None,
+    spatial_model_config=None,
 ):
     if type == "coef":
         return get_coef_importance(coefs)
     if type == "permutation":
         return get_permutation_importance(
             coefs, bfs, crit, rng, val_data,
+        )
+    if type == "LOO":
+        return get_LOO_importance(
+            coefs, bfs, data, crit, val_data, spatial_model_config
         )
     raise ValueError("Unknown importance method")
 
@@ -421,15 +488,22 @@ def plot_DI_grid(grid, DIgrid, plot_destination,
 YEAR = 2024
 MONTH = 1
 COMPLETENESS_CUTOFF = 0.70
-IMPORTANCE_TYPE = "permutation"
-ERROR_CRITERIA = "difference_rmse"
+IMPORTANCE_TYPE = "LOO"
+ERROR_CRITERIA = "quotient_rmse"
 PLOT_DAILY_GRID = True
-PREDICTORS = ("east", "north", "LTA")
+PREDICTORS = ("east", "north")
+SPATIAL_MODEL_CONFIG = {
+    "cov_function": "Exp",
+    "predictors": PREDICTORS,
+    "init_pars": [0.001, 0.0001, 150],
+    "lower": [1e-8, 0, 10],
+    "upper": [0.5, 0.1, 1000],
+}
 # SPATIAL_MODEL = {"pars": [0.15, 0.05, 100], "betahat": None}
 SPATIAL_MODEL = None
 
 ## If True, use the final QC stations to calculate loss
-CHECK_AGAINST_AUX_OBS = True
+CHECK_AGAINST_AUX_OBS = False
 
 
 seed = 222
@@ -474,6 +548,8 @@ if SPATIAL_MODEL is not None:
 if not CHECK_AGAINST_AUX_OBS:
     plot_directory /= "self_test"
 
+plot_directory /= "ignore_LTA"
+
 plot_directory /= IMPORTANCE_TYPE
 if ERROR_CRITERIA is not None:
     plot_directory /= ERROR_CRITERIA
@@ -497,32 +573,30 @@ for day_number in range(1, calendar.monthrange(YEAR, MONTH)[1] + 1):
         spatial_model = fit_spatial_model(
             df=daily_rain,
             grid=grid,
-            cov_function="Exp",
-            predictors=PREDICTORS,
-            init_pars=[0.001, 0.0001, 150],
-            lower=[1e-8, 0, 10],
-            upper=[0.5, 0.1, 1000],
+            **SPATIAL_MODEL_CONFIG,
         )
         daily_spatial_models.append(
-           spatial_model
+            spatial_model
         )
 
     ## Get coefficients and basis functions
     station_coefs = get_basis_function_coefs(
         daily_rain, spatial_model, predictors=PREDICTORS
-    )
+    ) 
     station_bfs = get_basis_functions(
         daily_rain, spatial_model, grid = daily_val, predictors=PREDICTORS
     )
 
     ## Calculate importance for each feature and save
     importance = get_importance(
+        IMPORTANCE_TYPE,
         station_coefs,
         station_bfs,
-        IMPORTANCE_TYPE,
+        daily_rain,
         ERROR_CRITERIA,
         rng,
         val_data=daily_val,
+        spatial_model_config=SPATIAL_MODEL_CONFIG,
     )
     importance_features = [*PREDICTORS, *daily_rain["stno"]]
     daily_importance_scores.append(
@@ -554,10 +628,16 @@ for day_number in range(1, calendar.monthrange(YEAR, MONTH)[1] + 1):
         print(f"  Saving daily DI map: {plot_destination}")
 
         daily_rain["DI"] = 0
+
+        if CHECK_AGAINST_AUX_OBS:
+            daily_val_plot = daily_val.copy()
+        else:
+            daily_val_plot = None
+
         plot_DI_grid(
             grid, DIgrid, plot_destination,
             station_locations=daily_rain,
-            # bg_station_locations=daily_val,
+            bg_station_locations=daily_val_plot,
         )
 
 
@@ -573,8 +653,11 @@ if SPATIAL_MODEL is not None:
         monthly_stations, SPATIAL_MODEL, grid, predictors=PREDICTORS
     )
 
+    mean_importance = daily_importance_scores.mean(axis=0).reindex(
+        [*PREDICTORS, *monthly_stations["stno"]]
+    )
     weighted_X, weighted_Xgrid = weight_by_importance(
-        station_bfs, grid_bfs, daily_importance_scores.mean(axis=0)
+        station_bfs, grid_bfs, mean_importance
     )
 
 else:
@@ -636,10 +719,16 @@ else:
 
 _, DIgrid = calculate_DI(np.asarray(weighted_X), np.asarray(weighted_Xgrid))
 monthly_stations["DI"] = 0
-monthly_validation_stations = val_rainfall.drop_duplicates("stno")
+monthly_val_stations = val_rainfall.drop_duplicates("stno")
 plot_destination = plot_directory / (
     f"DI_{YEAR:04d}_{MONTH:02d}_average.png"
 )
+
+if CHECK_AGAINST_AUX_OBS:
+    monthly_val_stations_plot = monthly_val_stations.copy()
+else:
+    monthly_val_stations_plot = None
+
 
 print(f"  Saving monthly mean-feature DI map: {plot_destination}")
 plot_DI_grid(
@@ -647,5 +736,5 @@ plot_DI_grid(
     DIgrid,
     plot_destination,
     station_locations=monthly_stations,
-    bg_station_locations=monthly_validation_stations,
+    bg_station_locations=monthly_val_stations_plot,
 )
