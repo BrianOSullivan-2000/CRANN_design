@@ -147,6 +147,7 @@ def MLE_kriging(
         z = norm.ppf(1 - (1 - CI_level) / 2)
         new_df["CI_lower"] = new_df["pred"] - z * standard_error
         new_df["CI_upper"] = new_df["pred"] + z * standard_error
+        new_df["variance"] = variance
 
     if return_model:
         return {"result": new_df, "pars": pars, "betahat": betahat}
